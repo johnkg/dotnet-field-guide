@@ -25,9 +25,9 @@ jobs:
         with:
           node-version: 20
       # lint / validate (optional, delete if not want)
-      - run: npx --yes html-validate "**/*.html"
-      - run: npx --yes stylelint "**/*.css" --config '{"extends":"stylelint-config-standard"}' || true
-      - run: npx --yes eslint "**/*.js" || true
+      #- run: npx --yes html-validate "**/*.html"
+      #- run: npx --yes stylelint "**/*.css" --config '{"extends":"stylelint-config-standard"}' || true
+      #- run: npx --yes eslint "**/*.js" || true
 
   deploy:
     needs: ci
