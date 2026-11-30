@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Intermediate and advanced C# and .NET techniques, each with a plain-language reason why and interactive models of what happens at runtime.">
+<title>.NET Field Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Intermediate → Advanced · C# 12–14 · .NET 8–10</div>
+  <h1>C# <span class="amp">&amp;</span> .NET Field Guide</h1>
+  <p class="lede">Language features, async, DI, performance, EF Core and tooling. The panels marked <em>Live model</em> are interactive and show what happens at runtime: which switch arm matches, how long awaits take, where allocations happen.</p>
+  <div class="legend">
+    <span><i class="lvl int">Intermediate</i></span>
+    <span><i class="lvl adv">Advanced</i></span>
+    <span><i class="lvl tool">Toolbox</i></span>
+    <span><i class="ver">C# 12</i> version where the feature arrived</span>
+    <span><b class="mono" style="color:var(--teal);font-size:.7rem;letter-spacing:.14em">WHY</b> the plain-language reason behind each tip</span>
+  </div>
+</header>
+
+<div class="shell">
+<nav class="toc" aria-label="Chapters">
+  <h4>Intermediate</h4>
+  <ul>
+    <li><a href="#language">Language features</a></li>
+    <li><a href="#linq">LINQ &amp; collections</a></li>
+    <li><a href="#async">Async</a></li>
+    <li><a href="#plumbing">App plumbing</a></li>
+  </ul>
+  <h4>Advanced</h4>
+  <ul>
+    <li><a href="#perf">Performance</a></li>
+    <li><a href="#generators">Source generators</a></li>
+    <li><a href="#channels">Channels</a></li>
+    <li><a href="#efcore">EF Core</a></li>
+    <li><a href="#build">Build &amp; tooling</a></li>
+  </ul>
+  <h4>Toolbox</h4>
+  <ul>
+    <li><a href="#cli">CLI &amp; diagnostics</a></li>
+    <li><a href="#debug">Debugging</a></li>
+    <li><a href="#vb">VB.NET notes</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<!-- ============ LANGUAGE ============ -->
+<section class="sec" id="language">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Language features</h2>
+    <p>Modern C# moves rules from runtime checks into the compiler. Less boilerplate, and the compiler catches more mistakes.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Switch expressions &amp; patterns <span class="ver">C# 8 · relational C# 9 · list patterns C# 11</span></h3>
+    <p>A switch expression returns a value. Each arm is a pattern: property patterns, relational patterns (<code>&gt; 1_000_000</code>), type patterns and <code>null</code>. Arms are tried top to bottom and the first match wins.</p>
+    <p class="why"><b>Why</b>One expression that returns a value is shorter and clearer than a chain of if/else. The compiler also checks that every case is covered, so a forgotten case shows up as a warning instead of a bug in production.</p>
+<pre><code class="cs">var fee = loan switch
+{
+    { Amount: > 1_000_000, Type: LoanType.Commercial } => 0.015m,
+    { Type: LoanType.Home } => 0.01m,
+    null => throw new ArgumentNullException(nameof(loan)),
+    _ => 0.02m
+};
+
+if (items is [var first, .., var last]) { }   // list pattern</code></pre>
+    <figure class="viz" id="v-switch">
+      <div class="viz-bar"><span class="viz-label">Live model · arms tried top to bottom</span></div>
+      <div class="viz-stage sw">
+        <div class="sw-in">
+          <label for="sw-amt">Amount <output id="sw-amt-out">$650,000</output></label>
+          <input type="range" id="sw-amt" min="100000" max="2000000" step="50000" value="650000">
+          <label for="sw-type">Type</label>
+          <select id="sw-type"><option>Home</option><option>Commercial</option><option>Personal</option></select>
+          <label class="chk" for="sw-null"><input type="checkbox" id="sw-null"> loan is <code>null</code></label>
+          <div><button class="btn" id="sw-run" type="button">Evaluate again</button></div>
+        </div>
+        <div class="sw-arms">
+          <div class="arm"><span>{ Amount: &gt; 1_000_000, Type: Commercial }</span><span class="arr">=&gt;</span><span>0.015m</span><span class="st"></span></div>
+          <div class="arm"><span>{ Type: Home }</span><span class="arr">=&gt;</span><span>0.01m</span><span class="st"></span></div>
+          <div class="arm"><span>null</span><span class="arr">=&gt;</span><span>throw</span><span class="st"></span></div>
+          <div class="arm"><span>_</span><span class="arr">=&gt;</span><span>0.02m</span><span class="st"></span></div>
+          <div class="sw-res">fee = <strong id="sw-res">…</strong></div>
+        </div>
+      </div>
+      <p class="cap">Property patterns never match <code>null</code>, so a null loan falls past the first two arms. Put the most specific arm first. The compiler warns when an arm can never be reached and when the switch doesn't cover every input.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Records, <code>with</code> and <code>required</code> <span class="ver">C# 9 · required C# 11</span></h3>
+    <p>A record gives you value equality, a readable <code>ToString()</code> and non-destructive copies with <code>with</code>. Good for DTOs, messages and value objects. <code>required</code> makes the compiler insist the caller sets a property.</p>
+    <p class="why"><b>Why</b>A DTO is just its data. Writing Equals and GetHashCode by hand is tedious, and it's easy to forget a field when you add one later. Records do it for you. Because records are usually immutable, no other code can change the object behind your back. <code>required</code> turns "forgot to set ProductCode" into a compile error instead of a null at runtime.</p>
+<pre><code class="cs">public record Applicant(string Name, DateOnly Dob);
+
+var a = new Applicant("Ana", new DateOnly(1990, 5, 2));
+var c = a with { Name = "Ben" };     // copy, a is unchanged
+
+public class CreateLoanRequest
+{
+    public required string ProductCode { get; init; }
+    public decimal Amount { get; init; }
+}</code></pre>
+    <figure class="viz" id="v-eq">
+      <div class="viz-bar"><span class="viz-label">Live model · same data, two objects</span>
+        <div class="seg" role="group" aria-label="Declared as"><button type="button" data-k="record" aria-pressed="true">record</button><button type="button" data-k="class" aria-pressed="false">class</button></div>
+      </div>
+      <div class="viz-stage" id="eq-stage"></div>
+      <p class="cap" id="eq-cap"></p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Collection expressions &amp; spread <span class="ver">C# 12</span></h3>
+    <p>One syntax for arrays, lists, spans and immutable collections. <code>..</code> spreads another collection in place.</p>
+    <p class="why"><b>Why</b>Every collection type used to have its own way to initialise it. With one syntax, changing a <code>List</code> to an array doesn't mean rewriting the initialisers. Spread replaces <code>Concat</code>/<code>AddRange</code> chains with something you can read at a glance.</p>
+<pre><code class="cs">int[] first = [1, 2, 3];
+List&lt;int&gt; second = [4, 5];
+int[] all = [..first, ..second, 99];
+List&lt;string&gt; empty = [];</code></pre>
+    <figure class="viz" id="v-spread">
+      <div class="viz-bar"><span class="viz-label">Live model · spreading into a new array</span><button class="btn ghost" type="button" id="spread-play">Replay</button></div>
+      <div class="viz-stage spread">
+        <div class="r"><span class="lbl">first</span><span class="chips"><i class="chip c1">1</i><i class="chip c1">2</i><i class="chip c1">3</i></span></div>
+        <div class="r"><span class="lbl">second</span><span class="chips"><i class="chip c2">4</i><i class="chip c2">5</i></span></div>
+        <div class="r"><span class="lbl">all</span><span class="chips" id="spread-out"></span></div>
+      </div>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Primary constructors <span class="ver">C# 12</span></h3>
+    <p>Declare constructor parameters on the class itself. Handy for DI. The parameters are captured and stay mutable, so assign to a <code>readonly</code> field if the value must not change.</p>
+    <p class="why"><b>Why</b>Most DI classes only store what they receive in the constructor. Writing a field, a constructor and an assignment for every dependency is boilerplate that adds lines without adding meaning.</p>
+<pre><code class="cs">public class LoanService(ILogger&lt;LoanService&gt; log, ILoanRepo repo)
+{
+    private readonly ILoanRepo _repo = repo;   // lock it down if it matters
+
+    public Task&lt;Loan?&gt; GetAsync(int id)
+    {
+        log.LogDebug("Loading loan {LoanId}", id);
+        return _repo.FindAsync(id);
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Raw string literals <span class="ver">C# 11</span></h3>
+    <p>Three or more quotes: no escaping, indentation trimmed to the closing quotes. With <code>$$</code>, interpolation needs <code>{{ }}</code>, so single braces in JSON stay literal.</p>
+    <p class="why"><b>Why</b>Escaping quotes and backslashes in JSON, SQL or regex is easy to get wrong and hard to read. With raw strings you can paste the text exactly as it is, and copy it back out to test it.</p>
+<pre><code class="cs">var json = $$"""
+    { "loanId": {{id}}, "status": "approved" }
+    """;
+
+var sql = """
+    SELECT Id, Amount
+    FROM   Loans
+    WHERE  Status = 'Open'
+    """;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Nullable reference types <span class="ver">C# 8</span></h3>
+    <p>Turn it on and <code>string</code> means "never null", <code>string?</code> means "might be null". The compiler warns before you dereference something that could be null. Use the <code>!</code> operator sparingly; each one is a promise the compiler can't check.</p>
+    <p class="why"><b>Why</b><code>NullReferenceException</code> is the most common .NET crash. This setting catches most of them at compile time, as warnings you see before you ship, instead of a crash a customer hits at runtime.</p>
+<pre><code class="xml">&lt;Nullable&gt;enable&lt;/Nullable&gt;</code></pre>
+<pre><code class="cs">string? middle = applicant.MiddleName;
+int len = middle.Length;          // warning CS8602: possible null
+int ok  = middle?.Length ?? 0;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Guard helpers <span class="ver">.NET 6 / .NET 8</span></h3>
+    <p>These use <code>[CallerArgumentExpression]</code>, so the exception names the parameter for you.</p>
+    <p class="why"><b>Why</b>It's one line instead of an <code>if</code> plus a <code>throw</code>. You also never type the parameter name as a string, so it can't go out of date when someone renames the parameter.</p>
+<pre><code class="cs">ArgumentNullException.ThrowIfNull(loan);
+ArgumentException.ThrowIfNullOrWhiteSpace(code);
+ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>New in C# 14 <span class="ver">C# 14 · .NET 10</span></h3>
+    <ul>
+      <li><code>field</code> keyword: logic in one accessor without writing a backing field.</li>
+      <li>Null-conditional assignment: <code>a?.B = x</code> assigns only when <code>a</code> isn't null.</li>
+      <li>Extension members: extension properties and static members, not only methods.</li>
+    </ul>
+    <p class="why"><b>Why</b>Each one removes a common piece of boilerplate: the private backing field, the "if not null" wrapper, and the helper method that really wanted to be a property.</p>
+<pre><code class="cs">public string Name { get; set => field = value.Trim(); }
+
+customer?.LastSeen = DateTime.UtcNow;
+
+public static class StringExtensions
+{
+    extension(string s)
+    {
+        public bool IsBlank => string.IsNullOrWhiteSpace(s);
+    }
+}</code></pre>
+  </article>
+</section>
+
+<!-- ============ LINQ ============ -->
+<section class="sec" id="linq">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>LINQ &amp; collections</h2>
+    <p>LINQ is lazy. A query is a recipe, and it runs again every time you enumerate it.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Multiple enumeration</h3>
+    <p>An <code>IEnumerable</code> from EF, a file reader or a generator runs its work on every <code>foreach</code>, <code>Count()</code> or <code>Any()</code>. Materialise once with <code>ToList()</code> when you need it twice.</p>
+    <p class="why"><b>Why</b>Every enumeration repeats all the work. Against a database that's another round trip. Against data that changes, the second pass can even return different rows, so the count and the loop disagree.</p>
+    <figure class="viz" id="v-enum">
+      <div class="viz-bar"><span class="viz-label">Live model · how often the query runs</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Variable type"><button type="button" data-m="lazy" aria-pressed="true">IEnumerable</button><button type="button" data-m="list" aria-pressed="false">.ToList()</button></div>
+          <button class="btn" type="button" id="enum-run">Run</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="enum">
+          <div class="box" id="en-db"><b>Database</b>SELECT … WHERE IsOpen = 1</div>
+          <div class="mid"><div class="box" id="en-list"><b>List&lt;Loan&gt;</b>in memory</div></div>
+          <div class="ends">
+            <div class="box" id="en-c1"><b>open.Count()</b>consumer 1</div>
+            <div class="box" id="en-c2"><b>foreach (var l in open)</b>consumer 2</div>
+          </div>
+        </div>
+        <div class="stat">Database hits <b id="en-hits">2</b></div>
+        <div class="codewrap"><pre><code class="cs" id="en-code"></code></pre></div>
+      </div>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Newer operators <span class="ver">.NET 6 · .NET 9</span></h3>
+    <p><code>Chunk</code>, <code>DistinctBy</code>, <code>MaxBy</code>/<code>MinBy</code> (.NET 6); <code>CountBy</code>, <code>AggregateBy</code>, <code>Index</code> (.NET 9). They replace a lot of hand-written <code>GroupBy</code> code.</p>
+    <p class="why"><b>Why</b>They say what you mean in one call, and they're already tested. Hand-written versions are longer and easy to get wrong. <code>MaxBy</code> says "find the biggest" directly, in a single pass.</p>
+<pre><code class="cs">foreach (var batch in loanIds.Chunk(100)) await SendBatchAsync(batch);
+
+var newest  = loans.MaxBy(l => l.CreatedAt);
+var byState = loans.CountBy(l => l.State);          // (key, count) pairs
+foreach (var (i, loan) in loans.Index()) { }        // index + item</code></pre>
+    <figure class="viz" id="v-chunk">
+      <div class="viz-bar"><span class="viz-label">Live model · Enumerable.Range(1, 11).Chunk(n)</span>
+        <label for="chunk-n" style="display:flex;gap:8px;align-items:center">n = <output id="chunk-out" class="mono">4</output><input type="range" id="chunk-n" min="2" max="6" value="4" style="width:120px"></label>
+      </div>
+      <div class="viz-stage"><div class="chunks" id="chunks"></div></div>
+      <p class="cap">The last chunk holds whatever is left (amber). Each chunk is a new array.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Faster lookups</h3>
+    <ul>
+      <li><code>TryGetValue</code> does one hash lookup; <code>ContainsKey</code> + indexer does two.</li>
+      <li><code>ToLookup</code> builds a one-to-many index in one pass.</li>
+      <li><code>FrozenDictionary</code> / <code>FrozenSet</code> (.NET 8): slow to build, fastest to read. Ideal for static reference data.</li>
+      <li><code>Any()</code> stops at the first item; <code>Count() &gt; 0</code> may walk everything.</li>
+    </ul>
+    <p class="why"><b>Why</b>Lookups usually sit inside loops. Saving one lookup per item doesn't matter once, but over 100,000 items it adds up. Reference data like states or product codes is read constantly and almost never changes, so a structure that's built for fast reads is the right trade.</p>
+<pre><code class="cs">if (rates.TryGetValue(code, out var rate)) Apply(rate);
+
+var byLoan = securities.ToLookup(s => s.LoanId);
+foreach (var s in byLoan[1042]) { }        // empty sequence if none
+
+static readonly FrozenDictionary&lt;string, int&gt; States =
+    new Dictionary&lt;string, int&gt; { ["NSW"] = 1, ["VIC"] = 2 }.ToFrozenDictionary();
+
+// update in place, single lookup
+ref var count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, key, out _);
+count++;</code></pre>
+  </article>
+</section>
+
+<!-- ============ ASYNC ============ -->
+<section class="sec" id="async">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Async</h2>
+    <p><code>await</code> frees the thread while I/O is in flight. Most async bugs come from blocking on it anyway, or from awaiting independent calls one at a time.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Run independent calls together</h3>
+    <p>Awaiting three independent calls in a row costs the sum of their times. Start them all, then await them together, and you pay only for the slowest. Use <code>Parallel.ForEachAsync</code> to cap how many run at once.</p>
+    <p class="why"><b>Why</b>The three calls don't need each other's results, so there's no reason for them to queue up. Waiting in line makes the user wait for the total of all three. The cap matters when there are hundreds of calls: without one you can flood the database or a third-party API.</p>
+    <figure class="viz" id="v-tl">
+      <div class="viz-bar"><span class="viz-label">Live model · wall-clock time</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Strategy"><button type="button" data-m="seq" aria-pressed="true">await one by one</button><button type="button" data-m="all" aria-pressed="false">Task.WhenAll</button><button type="button" data-m="thr" aria-pressed="false">max 2 at once</button></div>
+          <button class="btn" type="button" id="tl-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="tl" id="tl"></div>
+        <div class="row-ctl"><span class="stat">Elapsed <b id="tl-clock">0 ms</b></span><span class="stat">Total <b id="tl-total">1200 ms</b></span></div>
+        <div class="codewrap"><pre><code class="cs" id="tl-code"></code></pre></div>
+      </div>
+      <p class="cap">Times are illustrative. Only run calls together when they don't depend on each other. One EF <code>DbContext</code> can't run two queries at once, so parallel EF calls each need their own context.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Never block on async</h3>
+    <p><span class="dont">Avoid</span> <code>.Result</code>, <code>.Wait()</code> and <code>async void</code> (event handlers are the only exception). In classic ASP.NET (System.Web), WinForms and WPF, blocking on a task can deadlock: the thread waits for the task, and the task's continuation waits for that same thread.</p>
+    <p class="why"><b>Why</b>Async exists to give the thread back while you wait. Blocking takes the thread anyway, so you pay the cost of async, get none of the benefit, and risk the deadlock below. With <code>async void</code> the caller can't await it or catch its exceptions, so an error can crash the whole process.</p>
+    <figure class="viz">
+      <div class="viz-bar"><span class="viz-label">Live model · the classic deadlock</span></div>
+      <div class="viz-stage svgwrap">
+        <svg viewBox="0 0 640 220" role="img" aria-label="Request thread blocked on .Result waits for the task; the task's continuation waits for the request thread. Neither can move.">
+          <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="s-head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <rect class="s-box badb" x="20" y="75" width="230" height="80" rx="10"/>
+          <text class="s-h" x="135" y="108" text-anchor="middle">Request / UI thread</text>
+          <text class="s-s" x="135" y="132" text-anchor="middle">stuck in GetAsync().Result</text>
+          <rect class="s-box badb" x="390" y="75" width="230" height="80" rx="10"/>
+          <text class="s-h" x="505" y="108" text-anchor="middle">Code after await</text>
+          <text class="s-s" x="505" y="132" text-anchor="middle">queued for that thread</text>
+          <path class="s-flow" d="M135,75 C135,15 505,15 505,73" marker-end="url(#ah)"/>
+          <text class="s-s" x="320" y="58" text-anchor="middle">waits for the task to finish</text>
+          <path class="s-flow" d="M505,155 C505,215 135,215 135,157" marker-end="url(#ah)"/>
+          <text class="s-s" x="320" y="182" text-anchor="middle">waits for the thread to be free</text>
+        </svg>
+      </div>
+      <p class="cap">ASP.NET Core has no synchronization context, so it won't deadlock this way, but blocking still ties up thread-pool threads and causes starvation under load.</p>
+    </figure>
+<pre><code class="cs">// blocks a thread, can deadlock
+var loan = repo.GetAsync(id).Result;
+
+// async all the way up
+var loan = await repo.GetAsync(id, ct);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Cancellation &amp; <code>ConfigureAwait</code></h3>
+    <p>Pass a <code>CancellationToken</code> through every async method so a closed browser tab or a timeout stops the work. In library code that doesn't need the caller's context, add <code>ConfigureAwait(false)</code>.</p>
+    <p class="why"><b>Why</b>Without a token, the work keeps going after the user has given up, spending database and CPU time on an answer nobody will read. <code>ConfigureAwait(false)</code> tells the library not to come back to the caller's thread. That's a little faster, and it avoids the deadlock above if a caller blocks.</p>
+<pre><code class="cs">public async Task&lt;Loan?&gt; GetAsync(int id, CancellationToken ct)
+{
+    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    cts.CancelAfter(TimeSpan.FromSeconds(10));
+    return await db.Loans.FindAsync([id], cts.Token);
+}
+
+var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Streaming with <code>IAsyncEnumerable</code> <span class="ver">C# 8</span></h3>
+    <p>Yield items as they arrive instead of building a full list first.</p>
+    <p class="why"><b>Why</b>You can start on the first item while the rest are still loading, and memory only needs to hold one item at a time instead of all 50,000. With EF, add <code>AsNoTracking()</code>, or the change tracker keeps every row anyway.</p>
+<pre><code class="cs">public async IAsyncEnumerable&lt;Loan&gt; StreamAsync(
+    [EnumeratorCancellation] CancellationToken ct = default)
+{
+    await foreach (var loan in db.Loans.AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
+        yield return loan;
+}
+
+await foreach (var loan in repo.StreamAsync(ct)) { }</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Async-safe locking <span class="ver">Lock: .NET 9</span></h3>
+    <p><code>lock</code> can't contain <code>await</code>. Use <code>SemaphoreSlim(1, 1)</code> for async critical sections. For synchronous ones on .NET 9+, the dedicated <code>Lock</code> type is faster than locking on an <code>object</code>.</p>
+    <p class="why"><b>Why</b>If two requests refresh the same token at once, they waste a call and can overwrite each other's result. A lock makes them take turns. <code>lock</code> blocks a thread, which is fine for a few microseconds of work but not for a network call, so async code needs a lock it can <code>await</code>.</p>
+<pre><code class="cs">private readonly SemaphoreSlim _gate = new(1, 1);
+
+public async Task RefreshTokenAsync(CancellationToken ct)
+{
+    await _gate.WaitAsync(ct);
+    try { _token = await FetchTokenAsync(ct); }
+    finally { _gate.Release(); }
+}
+
+private readonly Lock _sync = new();
+lock (_sync) { _count++; }</code></pre>
+  </article>
+</section>
+
+<!-- ============ PLUMBING ============ -->
+<section class="sec" id="plumbing">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>App plumbing</h2>
+    <p>Dependency injection, HTTP, configuration, time and logging. Small choices here cause the hardest production bugs.</p>
+  </div>
+
+  <article class="tip">
+    <h3>DI lifetimes &amp; captive dependencies</h3>
+    <p>Each lifetime decides how many instances exist. A singleton that takes a scoped service holds on to one instance forever: a <em>captive dependency</em>.</p>
+    <p class="why"><b>Why</b>The lifetime decides who shares an object. If a shared object holds data from one request, the next user can see it, and two requests using it at the same moment can corrupt it. Validation finds the mismatch at startup instead of as a random error in production.</p>
+    <figure class="viz" id="v-di">
+      <div class="viz-bar"><span class="viz-label">Live model · instance numbers per request</span>
+        <div class="seg" role="group" aria-label="Lifetime"><button type="button" data-m="singleton" aria-pressed="false">Singleton</button><button type="button" data-m="scoped" aria-pressed="true">Scoped</button><button type="button" data-m="transient" aria-pressed="false">Transient</button><button type="button" data-m="captive" aria-pressed="false">Captive bug</button></div>
+      </div>
+      <div class="viz-stage"><div class="di" id="di"></div></div>
+      <p class="cap" id="di-cap"></p>
+    </figure>
+<pre><code class="cs">builder.Host.UseDefaultServiceProvider(o =>
+{
+    // both are on by default in Development; turn them on everywhere
+    o.ValidateScopes = true;
+    o.ValidateOnBuild = true;
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Use <code>IHttpClientFactory</code></h3>
+    <p><code>new HttpClient()</code> per call opens a new connection each time, and disposed sockets linger in TIME_WAIT for minutes. Under load you run out of ports. The factory pools handlers and recycles them so DNS changes are still picked up.</p>
+    <p class="why"><b>Why</b>Opening a new connection, with a TCP and TLS handshake, is slow, and a machine only has so many ports. Reusing pooled connections is faster and far less likely to run out. Recycling the handlers means a DNS change, such as a failover to another server, is picked up instead of being ignored forever.</p>
+    <figure class="viz" id="v-sock">
+      <div class="viz-bar"><span class="viz-label">Live model · sockets after 24 requests</span><button class="btn" type="button" id="sk-run">Send 24 requests</button></div>
+      <div class="viz-stage sk">
+        <div class="sk-pane"><h5>using var c = new HttpClient()</h5><div class="socks" id="sk-l"></div><div class="stat">Sockets opened <b id="sk-lc">0</b></div></div>
+        <div class="sk-pane"><h5>IHttpClientFactory</h5><div class="socks" id="sk-r"></div><div class="stat">Sockets opened <b>2</b></div></div>
+      </div>
+      <p class="cap">Amber: connections closed but still holding a port in TIME_WAIT. Green: pooled connections reused by every request.</p>
+    </figure>
+<pre><code class="cs">builder.Services.AddHttpClient&lt;RateClient&gt;(c =>
+{
+    c.BaseAddress = new Uri("https://rates.example.com/");
+    c.Timeout = TimeSpan.FromSeconds(15);
+});
+
+public class RateClient(HttpClient http)
+{
+    public Task&lt;Rate?&gt; GetAsync(string code, CancellationToken ct) =>
+        http.GetFromJsonAsync&lt;Rate&gt;($"rates/{code}", ct);
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Options pattern</h3>
+    <p>Bind config sections to typed classes and validate at startup, so a missing setting fails the deploy instead of the first request.</p>
+    <p class="why"><b>Why</b>A typed class means a typo in a property name is a compile error. A typo in a string key like <code>config["RateSevice:Url"]</code> just returns null at runtime. A typo in appsettings.json itself still binds silently, which is what validation catches. Failing at startup means you find out during deployment, not hours later from a customer.</p>
+<pre><code class="cs">builder.Services.AddOptions&lt;RateServiceOptions&gt;()
+    .BindConfiguration("RateService")
+    .ValidateDataAnnotations()
+    .ValidateOnStart();</code></pre>
+    <div class="tbl"><table>
+      <tr><th>Inject</th><th>Lifetime</th><th>Reloads when config changes</th></tr>
+      <tr><td><code>IOptions&lt;T&gt;</code></td><td>Singleton</td><td>No, read once</td></tr>
+      <tr><td><code>IOptionsSnapshot&lt;T&gt;</code></td><td>Scoped</td><td>Yes, per request</td></tr>
+      <tr><td><code>IOptionsMonitor&lt;T&gt;</code></td><td>Singleton</td><td>Yes, with <code>OnChange</code> callback</td></tr>
+    </table></div>
+  </article>
+
+  <article class="tip">
+    <h3><code>TimeProvider</code> instead of <code>DateTime.Now</code> <span class="ver">.NET 8</span></h3>
+    <p>Inject the clock and tests can control time: expiry, cut-offs, "older than 30 days" rules.</p>
+    <p class="why"><b>Why</b>If code reads the system clock directly, the only way to test "what happens next month" is to wait a month. An injected clock can be set to any date and moved forward instantly.</p>
+<pre><code class="cs">builder.Services.AddSingleton(TimeProvider.System);
+
+public class ExpiryChecker(TimeProvider clock)
+{
+    public bool IsExpired(DateTimeOffset due) => clock.GetUtcNow() > due;
+}
+
+// test (Microsoft.Extensions.TimeProvider.Testing)
+var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 30, 9, 0, 0, TimeSpan.Zero));
+clock.Advance(TimeSpan.FromDays(31));</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Structured logging</h3>
+    <p>Use a message template, not string interpolation. The values become searchable fields in Seq or Application Insights, and nothing is formatted when the log level is off.</p>
+    <p class="why"><b>Why</b>Logs get searched, not read. A named field lets you filter on "LoanId = 1042" exactly, instead of text-searching messages and hoping the wording matches.</p>
+<pre><code class="cs">log.LogInformation($"Loan {id} saved");          // flat text, always formatted
+log.LogInformation("Loan {LoanId} saved", id);   // LoanId is a field</code></pre>
+  </article>
+</section>
+
+<!-- ============ PERF ============ -->
+<section class="sec" id="perf">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Performance</h2>
+    <p>Most .NET performance work is about allocating less. Fewer objects means less garbage collection. Measure first, then optimise the hot path only.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>Span&lt;T&gt;</code>: slice without copying <span class="ver">C# 7.2 · .NET Core 2.1</span></h3>
+    <p><code>Substring</code> and <code>Trim</code> each allocate a new string. A span is a window over memory that already exists, so slicing costs nothing.</p>
+    <p class="why"><b>Why</b>Every new string is garbage that the garbage collector has to clean up later. In a hot path, such as parsing thousands of rows, fewer copies means fewer GC pauses and less CPU.</p>
+    <figure class="viz" id="v-span">
+      <div class="viz-bar"><span class="viz-label">Live model · parsing the year from "␣␣2026-11-30␣␣"</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Approach"><button type="button" data-m="str" aria-pressed="true">string</button><button type="button" data-m="span" aria-pressed="false">Span</button></div>
+          <button class="btn" type="button" id="span-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="mem" id="mem"></div>
+        <div class="row-ctl"><span class="stat">Step <b id="span-step">Trim → [..4]</b></span><span class="stat">New heap strings <b id="span-alloc">2</b></span></div>
+        <div class="codewrap"><pre><code class="cs" id="span-code"></code></pre></div>
+      </div>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Rent buffers, don't allocate them</h3>
+    <p><code>ArrayPool</code> hands out reusable arrays. <code>Rent</code> may return a bigger array than asked, so track the length you use. <code>stackalloc</code> puts small buffers on the stack; keep them small (a few hundred bytes).</p>
+    <p class="why"><b>Why</b>Arrays of 85 KB or more go on the Large Object Heap, which is expensive to clean up. Reusing them avoids that. Stack memory is freed automatically when the method returns, with no garbage collection at all. The stack is small, though, and a large <code>stackalloc</code> can crash the process.</p>
+<pre><code class="cs">byte[] buf = ArrayPool&lt;byte&gt;.Shared.Rent(64 * 1024);
+try
+{
+    int read = await stream.ReadAsync(buf.AsMemory(0, 64 * 1024), ct);
+    Process(buf.AsSpan(0, read));
+}
+finally { ArrayPool&lt;byte&gt;.Shared.Return(buf); }
+
+Span&lt;byte&gt; small = stackalloc byte[256];</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>ValueTask&lt;T&gt;</code> for hot, usually-synchronous paths</h3>
+    <p>When a method mostly returns from cache, <code>ValueTask</code> avoids allocating a <code>Task</code>. Rules: await it exactly once, never read <code>.Result</code> before it completes, and call <code>.AsTask()</code> if you need to await it twice or store it.</p>
+    <p class="why"><b>Why</b>Allocating a <code>Task</code> to wrap a result you already had in the cache is pure waste on a path that runs millions of times. The strict rules exist because a <code>ValueTask</code> can be backed by a reused object, so awaiting it twice may give you someone else's result.</p>
+<pre><code class="cs">public ValueTask&lt;Rate&gt; GetRateAsync(string code)
+{
+    if (_cache.TryGetValue(code, out var r))
+        return ValueTask.FromResult(r);          // no allocation
+    return new ValueTask&lt;Rate&gt;(LoadAsync(code));
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>SearchValues&lt;T&gt;</code> <span class="ver">.NET 8</span></h3>
+    <p>Precomputes a vectorised matcher for a fixed set of characters or bytes. Faster than a hand-written loop, and faster than <code>IndexOfAny</code> once the set has more than about five characters.</p>
+    <p class="why"><b>Why</b>The character set is analysed once, up front. Each search after that can use CPU vector instructions that check many characters in a single step, instead of comparing them one at a time.</p>
+<pre><code class="cs">private static readonly SearchValues&lt;char&gt; Unsafe = SearchValues.Create("&lt;&gt;&amp;\"'");
+
+bool needsEncoding = input.AsSpan().ContainsAny(Unsafe);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Structs, <code>in</code> and <code>sealed</code></h3>
+    <ul>
+      <li><code>readonly record struct</code> for small immutable values: no heap allocation, value equality.</li>
+      <li><code>in</code> passes a large struct by reference without allowing changes. Pointless for small ones.</li>
+      <li><code>sealed</code> lets the JIT devirtualise calls and speeds up type checks. Seal classes by default.</li>
+    </ul>
+    <p class="why"><b>Why</b>A small struct lives inline, with no heap allocation and nothing for the GC to clean up. <code>in</code> stops a big struct being copied on every call. <code>sealed</code> tells the JIT that no subclass can override a method, so it can call the method directly or inline it.</p>
+<pre><code class="cs">public readonly record struct Money(decimal Amount, string Currency);
+
+static decimal Sum(in LargeQuote a, in LargeQuote b) => a.Total + b.Total;
+
+public sealed class LoanService { }</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Measure with BenchmarkDotNet</h3>
+    <p>Never trust a <code>Stopwatch</code> loop. BenchmarkDotNet warms up, runs many iterations and reports allocations with <code>[MemoryDiagnoser]</code>. Run it in Release.</p>
+    <p class="why"><b>Why</b>The first runs include JIT compilation and cold caches, and Debug builds turn optimisations off, so a quick timing measures the wrong thing. Faster code is usually more complex code, and you want proof it's actually faster before you keep it.</p>
+<pre><code class="cs">[MemoryDiagnoser]
+public class ParseBench
+{
+    private const string Input = "  2026-11-30  ";
+
+    [Benchmark(Baseline = true)]
+    public int Substring() => int.Parse(Input.Trim().Substring(0, 4));
+
+    [Benchmark]
+    public int Span() => int.Parse(Input.AsSpan().Trim()[..4]);
+}
+
+BenchmarkRunner.Run&lt;ParseBench&gt;();   // dotnet run -c Release</code></pre>
+  </article>
+</section>
+
+<!-- ============ GENERATORS ============ -->
+<section class="sec" id="generators">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Source generators</h2>
+    <p>Generators write code at build time, so work that used to happen at runtime through reflection is done before the app starts. That means faster startup and support for trimming and Native AOT.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Where the cost lands</h3>
+    <p class="why"><b>Why</b>Reflection repeats its discovery work every time the app starts, on the production server. A generator does it once, on the build machine. The generated code is real C# you can read and step into, and it works with trimming and AOT because nothing has to be discovered at runtime.</p>
+    <figure class="viz">
+      <div class="viz-bar"><span class="viz-label">Live model · one request travelling through build and runtime</span></div>
+      <div class="viz-stage lanes">
+        <div class="lane"><div class="lane-name">Reflection</div>
+          <div class="lane-track"><span>Build: plain compile</span><span class="cost">Runtime: inspect types, build serializer / regex, JIT it</span><span>Call</span><i class="dot dot-r"></i></div></div>
+        <div class="lane"><div class="lane-name">Source generator</div>
+          <div class="lane-track"><span class="cost">Build: generator writes the C#</span><span>Runtime: nothing to discover</span><span>Call</span><i class="dot dot-g"></i></div></div>
+      </div>
+      <p class="cap">Amber marks where the expensive work happens. Generators move it to your build machine.</p>
+    </figure>
+<pre><code class="cs">[GeneratedRegex(@"^\d{4}$")]
+private static partial Regex Postcode();
+bool ok = Postcode().IsMatch(input);
+
+[LoggerMessage(Level = LogLevel.Warning, Message = "Loan {LoanId} rejected")]
+static partial void LogRejected(ILogger logger, int loanId);
+
+[JsonSerializable(typeof(LoanDto))]
+internal partial class AppJsonContext : JsonSerializerContext { }
+string json = JsonSerializer.Serialize(dto, AppJsonContext.Default.LoanDto);</code></pre>
+  </article>
+</section>
+
+<!-- ============ CHANNELS ============ -->
+<section class="sec" id="channels">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Channels</h2>
+    <p><code>System.Threading.Channels</code> is an async producer/consumer queue. A bounded channel adds back-pressure: when it's full, the producer waits instead of filling memory.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Bounded channel with back-pressure <span class="ver">.NET Core 3.0</span></h3>
+    <p class="why"><b>Why</b>An unbounded queue hides a slow consumer until the server runs out of memory. A bounded channel makes the producer slow down to the consumer's pace. The waiting is async, so no thread is blocked while it waits.</p>
+    <figure class="viz" id="v-ch">
+      <div class="viz-bar"><span class="viz-label">Live model · capacity 5, FullMode = Wait</span><button class="btn" type="button" id="ch-play">Play</button></div>
+      <div class="viz-stage">
+        <div class="ch">
+          <div class="node"><b>Producer</b><span class="pill good" id="ch-ps">writing</span><span class="stat">written <b id="ch-pn">3</b></span></div>
+          <div class="q" id="ch-q"></div>
+          <div class="node"><b>Consumer</b><span class="pill good" id="ch-cs">reading</span><span class="stat">processed <b id="ch-cn">0</b></span></div>
+        </div>
+        <div class="ctl-grid">
+          <label for="ch-pr">Producer speed: <output id="ch-pro" class="mono">5</output> items/s<input type="range" id="ch-pr" min="1" max="10" value="5"></label>
+          <label for="ch-cr">Consumer speed: <output id="ch-cro" class="mono">3</output> items/s<input type="range" id="ch-cr" min="1" max="10" value="3"></label>
+        </div>
+      </div>
+      <p class="cap">Make the producer faster than the consumer and the queue fills, then the producer waits. Make the consumer faster and it waits on an empty channel. Neither burns a thread while waiting.</p>
+    </figure>
+<pre><code class="cs">var ch = Channel.CreateBounded&lt;Job&gt;(new BoundedChannelOptions(5)
+{
+    FullMode = BoundedChannelFullMode.Wait
+});
+
+// producer
+await ch.Writer.WriteAsync(job, ct);   // waits while full
+ch.Writer.Complete();
+
+// consumer (e.g. a BackgroundService)
+await foreach (var job in ch.Reader.ReadAllAsync(ct))
+    await ProcessAsync(job, ct);</code></pre>
+  </article>
+</section>
+
+<!-- ============ EF CORE ============ -->
+<section class="sec" id="efcore">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>EF Core</h2>
+    <p>EF is fast when you ask for exactly what you need. Most slow EF code loads too many rows or columns, or tracks entities it never changes.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Set-based updates with <code>ExecuteUpdateAsync</code> <span class="ver">EF Core 7</span></h3>
+    <p>Load-modify-save pulls every row into memory and tracks it. <code>ExecuteUpdateAsync</code> sends one <code>UPDATE</code> and loads nothing. It skips the change tracker, so entities already loaded in the context won't see the change.</p>
+    <p class="why"><b>Why</b>Loading rows only to change one column moves the data over the network and holds it all in memory. The database can make the change itself in one statement, whether it's 6 rows or 600,000.</p>
+    <figure class="viz" id="v-ef">
+      <div class="viz-bar"><span class="viz-label">Live model · add 0.25 to the rate on 6 loans</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Approach"><button type="button" data-m="track" aria-pressed="true">Load + SaveChanges</button><button type="button" data-m="exec" aria-pressed="false">ExecuteUpdateAsync</button></div>
+          <button class="btn" type="button" id="ef-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="ef"><div class="box"><b>App</b></div><div class="wire" id="ef-wire"></div><div class="box"><b>SQL</b></div></div>
+        <div class="log" id="ef-log"></div>
+        <div class="row-ctl"><span class="stat">Rows loaded into memory <b id="ef-rows">6</b></span><span class="stat">Round trips <b id="ef-trips">2</b></span></div>
+      </div>
+    </figure>
+<pre><code class="cs">// tracked: load, change, save
+var loans = await db.Loans.Where(l => l.ProductId == 7).ToListAsync(ct);
+foreach (var l in loans) l.Rate += 0.25m;
+await db.SaveChangesAsync(ct);
+
+// set-based: one statement
+await db.Loans.Where(l => l.ProductId == 7)
+    .ExecuteUpdateAsync(s => s.SetProperty(l => l.Rate, l => l.Rate + 0.25m), ct);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Split queries stop the cartesian explosion <span class="ver">EF Core 5</span></h3>
+    <p>Two collection <code>Include</code>s in one query multiply rows: 3 applicants × 4 securities = 12 rows, with the loan columns repeated in every one. <code>AsSplitQuery()</code> runs one query for the loan plus one per included collection instead.</p>
+    <p class="why"><b>Why</b>Duplicated rows mean more data over the network and more work for EF to remove the duplicates again. With a few large collections, one loan can turn into thousands of rows.</p>
+    <figure class="viz" id="v-split">
+      <div class="viz-bar"><span class="viz-label">Live model · rows returned for one loan</span>
+        <div class="seg" role="group" aria-label="Query shape"><button type="button" data-m="single" aria-pressed="true">Single query</button><button type="button" data-m="split" aria-pressed="false">AsSplitQuery()</button></div>
+      </div>
+      <div class="viz-stage"><div class="rs" id="rs"></div></div>
+      <p class="cap" id="rs-cap"></p>
+    </figure>
+<pre><code class="cs">var loan = await db.Loans
+    .Include(l => l.Applicants)
+    .Include(l => l.Securities)
+    .AsSplitQuery()
+    .FirstAsync(l => l.Id == id, ct);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Read-only queries</h3>
+    <ul>
+      <li><code>AsNoTracking()</code> when you won't save: no change-tracker snapshot per entity.</li>
+      <li>Project with <code>Select</code> into a DTO: only the columns you need leave the database.</li>
+      <li><code>ToQueryString()</code> shows the SQL EF will send.</li>
+      <li><code>EF.CompileAsyncQuery</code> skips EF's per-call query-cache lookup on very hot queries.</li>
+    </ul>
+    <p class="why"><b>Why</b>Tracking keeps a snapshot copy of every entity so EF can spot changes. If you never save, that's wasted memory and CPU. Selecting only the columns you need cuts the data sent over the network, and seeing the real SQL is the quickest way to spot a bad query.</p>
+<pre><code class="cs">var rows = await db.Loans.AsNoTracking()
+    .Where(l => l.IsOpen)
+    .Select(l => new LoanRow(l.Id, l.Amount, l.Applicants.Count))
+    .ToListAsync(ct);
+
+Console.WriteLine(db.Loans.Where(l => l.IsOpen).ToQueryString());
+
+private static readonly Func&lt;AppDb, int, Task&lt;Loan?&gt;&gt; ById =
+    EF.CompileAsyncQuery((AppDb db, int id) => db.Loans.FirstOrDefault(l => l.Id == id));</code></pre>
+  </article>
+</section>
+
+<!-- ============ BUILD ============ -->
+<section class="sec" id="build">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Build &amp; tooling</h2>
+    <p>MSBuild automatically imports the nearest <code>Directory.Build.props</code> and <code>Directory.Packages.props</code> found in the folders above each project. Put them at the repo root, set a rule once, and every project below inherits it.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Shared settings for the whole repo</h3>
+    <p class="why"><b>Why</b>Settings copied into every .csproj drift apart over time. One shared file gives you one place to change them, and new projects pick up the rules automatically. Central versions stop two projects from quietly using different versions of the same package.</p>
+    <figure class="viz" id="v-tree">
+      <div class="viz-bar"><span class="viz-label">Live model · pick a file to see what it applies to</span></div>
+      <div class="viz-stage">
+        <div class="tree">
+          <div class="n"><span class="ind">repo/</span></div>
+          <button type="button" class="n" data-p="build" aria-pressed="true"><span class="ind">├─ </span>Directory.Build.props</button>
+          <button type="button" class="n" data-p="pkgs" aria-pressed="false"><span class="ind">├─ </span>Directory.Packages.props</button>
+          <button type="button" class="n" data-p="edit" aria-pressed="false"><span class="ind">├─ </span>.editorconfig</button>
+          <div class="n"><span class="ind">├─ src/Api/</span>Api.csproj <span class="inh"></span></div>
+          <div class="n"><span class="ind">├─ src/Core/</span>Core.csproj <span class="inh"></span></div>
+          <div class="n"><span class="ind">└─ tests/Core.Tests/</span>Core.Tests.csproj <span class="inh"></span></div>
+        </div>
+      </div>
+    </figure>
+<pre><code class="xml">&lt;!-- Directory.Build.props --&gt;
+&lt;Project&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+    &lt;TreatWarningsAsErrors&gt;true&lt;/TreatWarningsAsErrors&gt;
+    &lt;AnalysisLevel&gt;latest-recommended&lt;/AnalysisLevel&gt;
+  &lt;/PropertyGroup&gt;
+&lt;/Project&gt;
+
+&lt;!-- Directory.Packages.props --&gt;
+&lt;Project&gt;
+  &lt;PropertyGroup&gt;
+    &lt;ManagePackageVersionsCentrally&gt;true&lt;/ManagePackageVersionsCentrally&gt;
+  &lt;/PropertyGroup&gt;
+  &lt;ItemGroup&gt;
+    &lt;PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;
+
+&lt;!-- each .csproj: no Version attribute --&gt;
+&lt;PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" /&gt;
+
+&lt;!-- Core.csproj only: let the test project see internal members --&gt;
+&lt;ItemGroup&gt;
+  &lt;InternalsVisibleTo Include="Core.Tests" /&gt;
+&lt;/ItemGroup&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Native AOT &amp; trimming <span class="ver">.NET 7 · ASP.NET Core in .NET 8</span></h3>
+    <p>Compiles to native code ahead of time: fast startup, small memory use, no JIT. It needs code that avoids runtime reflection, which is another reason to use the source generators above. Good fit for CLIs, functions and small APIs.</p>
+    <p class="why"><b>Why</b>The JIT compiles your code while the app starts, which costs time and memory. Compiling ahead of time removes that cost. It matters most when apps start often: serverless functions, CLI tools and containers that scale up under load.</p>
+<pre><code class="xml">&lt;PublishAot&gt;true&lt;/PublishAot&gt;</code></pre>
+  </article>
+</section>
+
+<!-- ============ CLI ============ -->
+<section class="sec" id="cli">
+  <div class="sec-head">
+    <span class="lvl tool">Toolbox</span>
+    <h2>CLI &amp; diagnostics</h2>
+    <p>Pick a command to see what it does. The output shown is a sample, not from your machine.</p>
+  </div>
+
+  <article class="tip">
+    <figure class="viz" id="v-term">
+      <div class="viz-bar"><span class="viz-label">Terminal playback · sample output</span>
+        <div class="seg" role="group" aria-label="Command set"><button type="button" data-g="day" aria-pressed="true">Everyday</button><button type="button" data-g="diag" aria-pressed="false">Diagnostics</button></div>
+      </div>
+      <div class="term">
+        <div class="cmds" id="cmds"></div>
+        <div class="screen">
+          <div class="term-top"><span class="stat" id="term-what"></span><button class="btn ghost" type="button" id="term-copy">Copy command</button></div>
+          <div id="term-out"></div>
+        </div>
+      </div>
+    </figure>
+  </article>
+</section>
+
+<!-- ============ DEBUG ============ -->
+<section class="sec" id="debug">
+  <div class="sec-head">
+    <span class="lvl tool">Toolbox</span>
+    <h2>Debugging</h2>
+    <p>Visual Studio features that save the most time once you know they exist.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>[DebuggerDisplay]</code></h3>
+    <p>Controls what a type shows in the Watch, Locals and hover windows.</p>
+    <p class="why"><b>Why</b>Unless the class overrides <code>ToString()</code>, the debugger shows only the type name, so you have to expand every object to find the one you want. A one-line summary lets you scan a list of 500 loans at a glance.</p>
+<pre><code class="cs">[DebuggerDisplay("{Id} · {Type} · {Amount}")]
+public class Loan { }</code></pre>
+    <figure class="viz" id="v-watch">
+      <div class="viz-bar"><span class="viz-label">Watch window</span>
+        <div class="seg" role="group" aria-label="Attribute"><button type="button" data-m="off" aria-pressed="false">without</button><button type="button" data-m="on" aria-pressed="true">with [DebuggerDisplay]</button></div>
+      </div>
+      <div class="viz-stage"><div class="watch"><table>
+        <thead><tr><th>Name</th><th>Value</th><th>Type</th></tr></thead>
+        <tbody id="watch-body"></tbody>
+      </table></div></div>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>More tricks</h3>
+    <ul>
+      <li><strong>Conditional breakpoints</strong>: right-click a breakpoint → Conditions → <code>loan.Id == 1042</code>.<span class="wy"><b>Why</b>A breakpoint inside a loop that stops 10,000 times is useless. The condition stops only on the one case you're chasing.</span></li>
+      <li><strong>Tracepoints</strong>: a breakpoint with Actions → "Log a message" and "Continue execution". Logging without code changes.<span class="wy"><b>Why</b>No recompile, no restart, and no stray <code>Console.WriteLine</code> accidentally left in committed code.</span></li>
+      <li><strong>Make Object ID</strong>: right-click a value in Watch. Track that exact instance as <code>$1</code> anywhere.<span class="wy"><b>Why</b>Variables go out of scope as you step into other methods. The ID keeps the same object in view, so you can see exactly when and where it changes.</span></li>
+      <li><strong>Exception Settings</strong> (Ctrl+Alt+E): break when a CLR exception is thrown, before a <code>catch</code> swallows it.<span class="wy"><b>Why</b>By the time a swallowed exception shows up as wrong behaviour, the code that caused it is long gone. Breaking at the throw shows you the real cause.</span></li>
+      <li><strong>Parallel Stacks</strong> and the <strong>Tasks</strong> window: see every thread and awaiting task. The fastest way to find a deadlock.<span class="wy"><b>Why</b>A deadlock is two things each waiting on the other. You only see that circle when you can look at all the threads at once.</span></li>
+      <li><code>Debugger.Launch()</code>: prompts to attach a debugger. Useful for Windows services that start before you can attach.<span class="wy"><b>Why</b>A service's startup code runs before you have time to attach by hand, so bugs in startup are otherwise impossible to step through.</span></li>
+    </ul>
+  </article>
+</section>
+
+<!-- ============ VB ============ -->
+<section class="sec" id="vb">
+  <div class="sec-head">
+    <span class="lvl tool">Toolbox</span>
+    <h2>VB.NET notes</h2>
+    <p>Runtime and library features work in any .NET language. Newer syntax is C# only, because VB.NET language development has stopped.</p>
+  </div>
+  <article class="tip">
+    <p class="why"><b>Why</b>Knowing which group a tip falls into tells you what you can use in a VB project today. For C#-only features, put the new code in a small C# library that the VB project references.</p>
+    <div class="tbl"><table>
+      <tr><th>Feature</th><th>VB.NET</th><th>Note</th></tr>
+      <tr><td>LINQ, async/await, Task.WhenAll</td><td><span class="pill good">Yes</span></td><td>Same semantics. The <code>.Result</code> deadlock applies to System.Web, WinForms and WPF apps.</td></tr>
+      <tr><td>DI, IHttpClientFactory, Options, TimeProvider</td><td><span class="pill good">Yes</span></td><td>Library features, language-neutral.</td></tr>
+      <tr><td>dotnet-counters / trace / dump</td><td><span class="pill good">Yes</span></td><td>They inspect the runtime, not the source language.</td></tr>
+      <tr><td>Records, <code>with</code>, <code>required</code></td><td><span class="pill bad">No</span></td><td>VB can use C# records but can't declare them, and can't construct C# types that have <code>required</code> members.</td></tr>
+      <tr><td>Switch expressions, patterns</td><td><span class="pill bad">No</span></td><td>Use <code>Select Case</code>.</td></tr>
+      <tr><td>Span&lt;T&gt; locals</td><td><span class="pill bad">No</span></td><td>VB can't use ref structs. Put span code in a C# helper library.</td></tr>
+      <tr><td>Built-in source generators</td><td><span class="pill warn">Limited</span></td><td>GeneratedRegex, LoggerMessage and JSON generators target C#.</td></tr>
+      <tr><td>Nullable reference types, raw strings</td><td><span class="pill bad">No</span></td><td>C# only.</td></tr>
+    </table></div>
+  </article>
+</section>
+
+</main>
+</div>
+
+<footer>Version tags show the C# or .NET release where a feature arrived. Timings, socket counts and terminal output on this page are illustrative models, not measurements.</footer>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
