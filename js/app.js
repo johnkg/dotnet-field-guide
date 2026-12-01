@@ -32,6 +32,19 @@ function hlXml(src) {
 }
 $$('code.cs').forEach(c => { c.innerHTML = hl(c.textContent); });
 $$('code.xml').forEach(c => { c.innerHTML = hlXml(c.textContent); });
+function hlSql(src) {
+  const re = /(--[^\n]*)|(N?'(?:[^']|'')*')|\b(SELECT|FROM|WHERE|EXEC|EXECUTE|AND|OR|INSERT|INTO|VALUES|UPDATE|SET|DELETE|DROP|TABLE|AS|DECLARE|BEGIN|END)\b|\b(varchar|nvarchar|int|decimal|bit|date)\b|(@\w+)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const [t, com, str, kw, type] = m;
+    const cls = com ? 't-com' : str ? 't-str' : kw ? 't-kw' : type ? 't-type' : 't-attr';
+    out += `<span class="${cls}">${esc(t)}</span>`;
+    last = re.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+$$('code.sql').forEach(c => { c.innerHTML = hlSql(c.textContent); });
 
 /* ---------- copy buttons ---------- */
 function selectNode(el) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
@@ -515,6 +528,1657 @@ function seg(root, attr, onPick) {
     body.innerHTML = ROWS.map(([n, v]) => `<tr><td>${n}</td><td class="v${m === 'on' ? ' nice' : ''}">${m === 'on' ? v : '{Loans.Core.Loan}'}</td><td>Loans.Core.Loan</td></tr>`).join('');
   }
   render(seg($('#v-watch'), 'm', render));
+})();
+
+/* ---------- double vs decimal ---------- */
+(() => {
+  const n = $('#fl-n'), step = $('#fl-step'), no = $('#fl-n-out');
+  const dOut = $('#fl-d'), mOut = $('#fl-m'), dEq = $('#fl-deq'), mEq = $('#fl-meq');
+  function render() {
+    const N = +n.value, k = +step.value;           // k = step in tenths
+    no.textContent = N;
+    let d = 0;
+    for (let i = 0; i < N; i++) d += k / 10;      // real IEEE 754 double, like C#
+    const tenths = N * k;
+    const exact = Math.trunc(tenths / 10) + '.' + (tenths % 10);
+    dOut.textContent = String(d);
+    mOut.textContent = exact;
+    const ok = d === tenths / 10;
+    dEq.textContent = (ok ? '== ' : '!= ') + exact;
+    dEq.className = 'pill ' + (ok ? 'good' : 'bad');
+    mEq.textContent = '== ' + exact;
+    mEq.className = 'pill good';
+  }
+  n.addEventListener('input', render); step.addEventListener('change', render); render();
+})();
+
+/* ---------- rounding modes (exact, BigInt) ---------- */
+(() => {
+  const input = $('#rd-in'), dp = $('#rd-dp'), body = $('#rd-body');
+  const MODES = [
+    ['Math.Round(x, n)', 'even', 'C# default: ToEven (banker’s)'],
+    ['MidpointRounding.AwayFromZero', 'away', 'halves away from zero'],
+    ['SQL Server ROUND(x, n)', 'away', 'halves away from zero'],
+    ['MidpointRounding.ToZero', 'zero', 'cuts off extra digits'],
+    ['MidpointRounding.ToNegativeInfinity', 'floor', 'always rounds down'],
+    ['MidpointRounding.ToPositiveInfinity', 'ceil', 'always rounds up']
+  ];
+  function roundDec(str, places, mode) {
+    const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(str.trim());
+    if (!m) return null;
+    const neg = m[1] === '-', frac = m[3] || '';
+    if (frac.length <= places) {
+      const f = frac.padEnd(places, '0');
+      return fmt(neg, BigInt(m[2] + f), places);
+    }
+    const drop = frac.length - places;
+    const N = BigInt(m[2] + frac), D = 10n ** BigInt(drop);
+    let q = N / D; const r = N % D, twice = r * 2n;
+    const up = {
+      zero: false,
+      away: twice >= D,
+      even: twice > D || (twice === D && q % 2n === 1n),
+      floor: neg && r > 0n,
+      ceil: !neg && r > 0n
+    }[mode];
+    if (up) q += 1n;
+    return fmt(neg, q, places);
+  }
+  function fmt(neg, q, places) {
+    let s = q.toString().padStart(places + 1, '0');
+    if (places) s = s.slice(0, -places) + '.' + s.slice(-places);
+    return (neg && q !== 0n ? '-' : '') + s;
+  }
+  function render() {
+    const v = input.value, places = +dp.value;
+    const base = roundDec(v, places, 'even');
+    if (base === null) { body.innerHTML = '<tr><td colspan="3">Type a number such as 12.345</td></tr>'; return; }
+    body.innerHTML = MODES.map(([call, mode, note]) => {
+      const r = roundDec(v, places, mode);
+      return `<tr class="${r !== base ? 'diff' : ''}"><td>${esc(call)}</td><td>${r}</td><td>${esc(note)}</td></tr>`;
+    }).join('');
+  }
+  input.addEventListener('input', render); dp.addEventListener('change', render);
+  $$('#rd-pre button').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.v; dp.value = b.dataset.dp; render(); }));
+  render();
+})();
+
+/* ---------- time zones ---------- */
+(() => {
+  const ZONES = [['Auckland', 12], ['Sydney', 10], ['Perth', 8], ['London', 1], ['UTC', 0]];
+  const stored = $('#tz-stored'), rows = $('#tz-rows');
+  function render(m) {
+    if (m === 'dt') {
+      stored.innerHTML = 'Stored: <b>1990-05-01T14:00:00Z</b> (Sydney midnight turned into a UTC instant)';
+      rows.innerHTML = ZONES.map(([z, off], i) => {
+        const h = 14 + off, day = h >= 24 ? 2 : 1, hh = String(h % 24).padStart(2, '0');
+        const ok = day === 2;
+        return `<div class="tz-row pop" style="animation-delay:${i * 0.06}s"><span class="tz-l">${z} (UTC+${off})</span><span>${day} May 1990 ${hh}:00</span><span class="pill ${ok ? 'good' : 'bad'}">${ok ? 'right day' : 'one day early'}</span></div>`;
+      }).join('');
+    } else {
+      stored.innerHTML = 'Stored: <b>1990-05-02</b> (a calendar day; SQL <code>date</code>)';
+      rows.innerHTML = ZONES.map(([z, off], i) => `<div class="tz-row pop" style="animation-delay:${i * 0.06}s"><span class="tz-l">${z} (UTC+${off})</span><span>2 May 1990</span><span class="pill good">right day</span></div>`).join('');
+    }
+  }
+  render(seg($('#v-tz'), 'm', render));
+})();
+
+/* ---------- SQL injection ---------- */
+(() => {
+  const q = $('#inj-q'), sql = $('#inj-sql'), res = $('#inj-res'), why = $('#inj-why');
+  let mode = 'cat';
+  // where the user's quote ends the SQL string literal ('' is an escaped quote), or -1
+  function closeAt(v) {
+    for (let i = 0; i < v.length; i++) {
+      if (v[i] !== "'") continue;
+      if (v[i + 1] === "'") { i++; continue; }
+      return i;
+    }
+    return -1;
+  }
+  function analyse(v) {
+    if (mode === 'par') return ['good', 'Safe', v.includes("'") ? 'The quote is just a character in the value. Only matching surnames come back.' : 'The value is compared as data.'];
+    const c = closeAt(v);
+    if (c < 0) return ['warn', 'Works, this time', v.includes("'")
+      ? 'Every quote here is doubled, which SQL reads as one quote, so the query stays valid. That only works because someone escaped it by hand.'
+      : 'No quote in the input, so the SQL stays valid. The next O\u2019Brien will break it.'];
+    const rest = v.slice(c + 1) + "'";
+    const balanced = (rest.match(/'/g) || []).length % 2 === 0;
+    if (!balanced && !/--/.test(rest)) return ['bad', 'Syntax error', 'The quote ends the string early, so the rest of the input is read as SQL and the query fails.'];
+    if (/^\s*;/.test(rest)) return ['bad', 'Second statement runs', 'The quote closes the string, the semicolon ends the query, and whatever follows runs with the app\u2019s permissions.'];
+    if (/^\s*or\s+'([^']*)'\s*=\s*'\1'/i.test(rest) || /^\s*or\s+(\d+)\s*=\s*\1\b/i.test(rest)) return ['bad', 'Every row returned', 'The quote closes the string, and the OR condition is always true, so the WHERE clause matches everything.'];
+    return ['bad', 'Query rewritten', 'The quote closes the string and the rest is read as SQL, so the input now decides what the query does.'];
+  }
+  function render() {
+    const v = q.value;
+    if (mode === 'cat') {
+      sql.innerHTML = `SELECT Id FROM Applicants WHERE Surname = '<span class="usr">${esc(v)}</span>'`;
+    } else {
+      sql.innerHTML = `SELECT Id FROM Applicants WHERE Surname = @Surname\n\n<span class="cm">-- sent separately, as data:</span>\n@Surname nvarchar(50) = <span class="val">${esc(v)}</span>`;
+    }
+    const [cls, label, text] = analyse(v);
+    res.className = 'pill ' + cls; res.textContent = label; why.textContent = text;
+  }
+  mode = seg($('#v-inj'), 'm', m => { mode = m; render(); });
+  q.addEventListener('input', render);
+  $$('#inj-pre button').forEach(b => b.addEventListener('click', () => { q.value = b.textContent; render(); }));
+  render();
+})();
+
+/* ---------- plan cache ---------- */
+(() => {
+  const NAMES = ['Lee', 'Cruz', 'Park', 'Smith', 'Nguyen', "O'Brien"];
+  const box = $('#plans'), count = $('#plan-n'), chips = $('#plan-q');
+  chips.innerHTML = NAMES.map(n => `<span>${esc(n)}</span>`).join('');
+  let mode = 'awv', run = 0;
+  function decl(name) { return mode === 'awv' ? `nvarchar(${name.length})` : 'nvarchar(50)'; }
+  async function play(instant) {
+    const id = ++run, plans = new Map();
+    box.innerHTML = ''; count.textContent = '0';
+    for (const name of NAMES) {
+      if (id !== run) return;
+      const k = decl(name);
+      plans.set(k, (plans.get(k) || 0) + 1);
+      box.innerHTML = [...plans].map(([d, uses]) => `<div class="plan${d === k && !instant ? ' pop' : ''}"><code>(@Surname ${d}) SELECT Id FROM Applicants WHERE Surname = @Surname</code><span class="pill">${uses} use${uses > 1 ? 's' : ''}</span></div>`).join('');
+      count.textContent = plans.size;
+      if (!instant) await sleep(380);
+    }
+  }
+  mode = seg($('#v-plan'), 'm', m => { mode = m; play(false); });
+  $('#plan-run').addEventListener('click', () => play(false));
+  play(true);
+})();
+
+/* ---------- retry timeline ---------- */
+(() => {
+  const MAX = 12, CLIENTS = 6, rt = $('#rt'), peakEl = $('#rt-peak');
+  let mode = 'fixed';
+  function schedule() {
+    return Array.from({ length: CLIENTS }, () => {
+      const times = [0]; let t = 0;
+      for (let i = 0; i < 3; i++) {
+        const delay = mode === 'fixed' ? 1 : Math.pow(2, i) * (0.5 + Math.random());
+        t += delay; times.push(t);
+      }
+      return times;
+    });
+  }
+  function peak(all) {
+    const r = all.flatMap(ts => ts.slice(1)).sort((a, b) => a - b);
+    let best = 0;
+    for (let i = 0; i < r.length; i++) { let j = i; while (j < r.length && r[j] - r[i] < 0.25) j++; best = Math.max(best, j - i); }
+    return best;
+  }
+  function render() {
+    const all = schedule();
+    rt.innerHTML = all.map((ts, c) => `<div class="rt-name">client ${c + 1}</div><div class="rt-track">${ts.map((t, i) => `<i class="rt-dot${i === 0 ? ' first' : ''} pop" style="left:${Math.min(t, MAX) / MAX * 100}%;animation-delay:${(t * 0.12).toFixed(2)}s" title="${t.toFixed(2)} s"></i>`).join('')}</div>`).join('') +
+      `<div></div><div class="rt-axis">${[0, 2, 4, 6, 8, 10, 12].map(v => `<span style="left:${v / MAX * 100}%">${v} s</span>`).join('')}</div>`;
+    peakEl.textContent = peak(all);
+  }
+  mode = seg($('#v-retry'), 'm', m => { mode = m; render(); });
+  $('#retry-new').addEventListener('click', render);
+  render();
+})();
+
+/* ---------- circuit breaker ---------- */
+(() => {
+  const logEl = $('#br-log'), callsEl = $('#br-calls'), fastEl = $('#br-fast'), btn = $('#br-play');
+  const pills = $$('#br-states .pill');
+  let up = true, state = 'closed', fails = 0, t = 0, openUntil = 0, calls = 10, fast = 0, timer = 0, userPaused = false;
+  const log = Array(10).fill('ok');
+  function draw() {
+    logEl.innerHTML = log.map(c => `<i class="${c}"></i>`).join('');
+    pills.forEach(p => p.classList.toggle('on', p.dataset.s === state));
+    callsEl.textContent = calls; fastEl.textContent = fast;
+  }
+  function push(c) { log.push(c); if (log.length > 64) log.shift(); }
+  function step() {
+    t += 0.5;
+    if (state === 'open' && t >= openUntil) state = 'half';
+    if (state === 'open') { push('fast'); fast++; }
+    else if (state === 'half') {
+      calls++; push('trial');
+      if (up) { state = 'closed'; fails = 0; } else { state = 'open'; openUntil = t + 3; }
+    } else {
+      calls++;
+      if (up) { push('ok'); fails = 0; }
+      else { push('fail'); if (++fails >= 3) { state = 'open'; openUntil = t + 3; } }
+    }
+    draw();
+  }
+  function setPlaying(on) {
+    if (on === !!timer) return;
+    if (on) timer = setInterval(step, 500); else { clearInterval(timer); timer = 0; }
+    btn.textContent = on ? 'Pause' : 'Play';
+  }
+  seg($('#v-br'), 'm', m => { up = m === 'up'; });
+  btn.addEventListener('click', () => { userPaused = !!timer; setPlaying(!timer); });
+  if (!RM && 'IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => { if (!userPaused) setPlaying(e.isIntersecting); }), { threshold: 0.3 }).observe($('#v-br'));
+  }
+  draw();
+})();
+
+/* ---------- LINQ pipeline (deferred execution) ---------- */
+(() => {
+  const LOANS = [[1, 120], [2, 650], [3, 90], [4, 480], [5, 1200], [6, 300], [7, 75], [8, 820]];
+  const src = $('#pl-src'), res = $('#pl-res'), wc = $('#pl-where'), note = $('#pl-note');
+  const amt = k => k >= 1000 ? '$' + k / 1000 + 'm' : '$' + k + 'k';
+  src.innerHTML = LOANS.map(([id, a]) => `<span class="pchip" data-id="${id}">#${id} · ${amt(a)}</span>`).join('');
+  let mode = 'lazy', run = 0;
+  function events() {
+    const ev = [];
+    if (mode === 'lazy') {
+      let taken = 0;
+      for (const [id, a] of LOANS) {
+        const pass = a > 250; ev.push(['where', id, pass]);
+        if (pass) { ev.push(['yield', id]); if (++taken === 2) break; }
+      }
+    } else {
+      const kept = [];
+      for (const [id, a] of LOANS) { const pass = a > 250; ev.push(['where', id, pass]); if (pass) kept.push(id); }
+      ev.push(['list', kept]);
+      kept.slice(0, 2).forEach(id => ev.push(['yield', id]));
+    }
+    return ev;
+  }
+  async function play(instant) {
+    const id = ++run; let checked = 0;
+    $$('.pchip', src).forEach(c => { c.className = 'pchip'; });
+    res.innerHTML = ''; note.textContent = ''; wc.textContent = '0';
+    for (const [t, a, b] of events()) {
+      if (id !== run) return;
+      if (t === 'where') {
+        $$('.pchip.cur', src).forEach(x => x.classList.remove('cur'));
+        const c = $(`.pchip[data-id="${a}"]`, src);
+        c.classList.add(b ? 'pass' : 'fail'); if (!instant) c.classList.add('cur');
+        wc.textContent = ++checked;
+      } else if (t === 'list') {
+        note.textContent = `ToList() built a List<Loan> of ${a.length} items before Select or Take saw any of them`;
+      } else {
+        res.insertAdjacentHTML('beforeend', `<span class="pchip pass${instant ? '' : ' pop'}">Id ${a}</span>`);
+      }
+      if (!instant) await sleep(t === 'yield' ? 300 : 420);
+    }
+    $$('.pchip.cur', src).forEach(x => x.classList.remove('cur'));
+  }
+  mode = seg($('#v-pipe'), 'm', m => { mode = m; play(false); });
+  $('#pl-play').addEventListener('click', () => play(false));
+  play(true);
+})();
+
+/* ---------- IQueryable vs IEnumerable ---------- */
+(() => {
+  const TOTAL = 48000, MATCH = 12;
+  const sql = $('#iq-sql'), rows = $('#iq-rows'), bar = $('#iq-bar'), note = $('#iq-note');
+  const BASE = 'SELECT [l].[Id], [l].[Amount], [l].[Status], …\nFROM [Loans] AS [l]';
+  const M = {
+    q: [BASE + "\nWHERE [l].[Status] = N'Open'", MATCH, 'SQL Server does the filtering, so only the 12 open loans travel.'],
+    enum: [BASE, TOTAL, 'Every row is downloaded and turned into an object, one at a time; C# then throws away the 47,988 that aren’t open.'],
+    list: [BASE, TOTAL, 'Every row is downloaded, and all 48,000 objects sit in memory at once before the filter even starts.']
+  };
+  function render(m) {
+    const [s, n, t] = M[m];
+    sql.innerHTML = hlSql(s);
+    rows.textContent = n.toLocaleString('en-AU');
+    bar.style.width = Math.max(1, n / TOTAL * 100) + '%';
+    bar.className = n === MATCH ? 'ok' : '';
+    note.textContent = t;
+  }
+  render(seg($('#v-iq'), 'm', render));
+})();
+
+/* ---------- Select vs SelectMany ---------- */
+(() => {
+  const DATA = [[1042, ['Ana', 'Ben']], [1043, ['Cy']], [1044, ['Dee', 'Eli', 'Fay']]];
+  const box = $('#sm'), type = $('#sm-type');
+  function render(m) {
+    let k = 0;
+    const chip = (n, i) => `<i class="chip c${i + 1} pop" style="animation-delay:${(k++) * 0.06}s">${n}</i>`;
+    if (m === 'sel') {
+      box.innerHTML = DATA.map(([id, names], i) => `<span class="sm-box"><small class="mono">${id}</small>${names.map(n => chip(n, i)).join('')}</span>`).join('');
+      type.innerHTML = 'Result: <b>3</b> lists · <code>IEnumerable&lt;List&lt;Applicant&gt;&gt;</code>';
+    } else {
+      box.innerHTML = DATA.flatMap(([, names], i) => names.map(n => chip(n, i))).join('');
+      type.innerHTML = 'Result: <b>6</b> applicants · <code>IEnumerable&lt;Applicant&gt;</code>';
+    }
+  }
+  render(seg($('#v-sm'), 'm', render));
+})();
+
+/* ---------- First / Single ---------- */
+(() => {
+  const body = $('#first-body');
+  const R = {
+    0: [['First', 'throws InvalidOperationException', 'end of list'], ['FirstOrDefault', 'null', 'end of list'], ['Single', 'throws InvalidOperationException', 'end of list'], ['SingleOrDefault', 'null', 'end of list']],
+    1: [['First', 'loan 1042', 'the match'], ['FirstOrDefault', 'loan 1042', 'the match'], ['Single', 'loan 1042', 'end of list (looks for a second)'], ['SingleOrDefault', 'loan 1042', 'end of list (looks for a second)']],
+    2: [['First', 'the first 1042', 'first match'], ['FirstOrDefault', 'the first 1042', 'first match'], ['Single', 'throws: more than one match', 'second match'], ['SingleOrDefault', 'throws: more than one match', 'second match']]
+  };
+  function render(m) {
+    body.innerHTML = R[m].map(([meth, r, s], i) => `<tr class="pop" style="animation-delay:${i * 0.05}s"><td><code>${meth}</code></td><td><span class="pill ${r.startsWith('throws') ? 'bad' : r === 'null' ? 'warn' : 'good'}">${r}</span></td><td>${s}</td></tr>`).join('');
+  }
+  render(seg($('#v-first'), 'm', render));
+})();
+
+/* ---------- nested loop vs lookup ---------- */
+(() => {
+  const n = $('#nest-n'), o = $('#nest-out'), box = $('#nest'), x = $('#nest-x');
+  const f = v => v.toLocaleString('en-AU');
+  function render() {
+    const loans = +n.value, apps = loans * 3, nested = loans * apps, look = loans + apps;
+    o.textContent = f(loans);
+    box.innerHTML = `<span>nested Where</span><div class="bar"><i class="bad" style="width:100%"></i></div><span>${f(nested)} comparisons</span>
+      <span>ToLookup</span><div class="bar"><i class="good" style="width:${Math.max(0.6, look / nested * 100)}%"></i></div><span>${f(look)} steps</span>`;
+    x.innerHTML = `Lookup does <b>${f(Math.round(nested / look))}×</b> less work at ${f(loans)} loans and ${f(apps)} applicants`;
+  }
+  n.addEventListener('input', render); render();
+})();
+
+/* ---------- exceptions: throw; vs throw ex; ---------- */
+(() => {
+  const root = $('#v-ex-stack');
+  if (!root) return;
+  const framesEl = $('#ex-frames'), traceEl = $('#ex-trace'), verdict = $('#ex-verdict'), note = $('#ex-note'), btn = $('#ex-play');
+  const CATCH = {
+    re: 'catch (SqlException ex)\n{\n    _log.LogWarning(ex, "Loading loan {LoanId} failed", id);\n    throw;\n}',
+    ex: 'catch (SqlException ex)\n{\n    _log.LogWarning(ex, "Loading loan {LoanId} failed", id);\n    throw ex;\n}',
+    wrap: 'catch (SqlException ex)\n{\n    _log.LogWarning(ex, "Loading loan {LoanId} failed", id);\n    throw new LoanLoadException($"Could not load loan {id}", ex);\n}',
+    eat: 'catch (SqlException)\n{\n    return null;\n}'
+  };
+  const FRAMES = [
+    { k: 'ctl', name: 'LoansController.Get', code: () => 'var loan = _service.Get(id);\nreturn Ok(loan.Amount);' },
+    { k: 'svc', name: 'LoanService.Get', code: m => 'try { return _repo.Get(id); }\n' + CATCH[m] },
+    { k: 'repo', name: 'LoanRepository.Get', code: () => 'using var reader = cmd.ExecuteReader();   // SQL timeout thrown here' }
+  ];
+  const AT = {
+    repo: '   at Lending.Data.LoanRepository.Get(Int32 id)',
+    svc: '   at Lending.Services.LoanService.Get(Int32 id)',
+    ctl: '   at Lending.Api.LoansController.Get(Int32 id)'
+  };
+  const SQL = 'Microsoft.Data.SqlClient.SqlException (0x80131904): Execution Timeout Expired.';
+  // [line, kind]: kind h = header, r = the real cause, s = separator
+  const TRACE = {
+    re: [[SQL, 'h'], [AT.repo, 'r'], [AT.svc], [AT.ctl]],
+    ex: [[SQL, 'h'], [AT.svc], [AT.ctl]],
+    wrap: [['Lending.Services.LoanLoadException: Could not load loan 42', 'h'], [' ---> ' + SQL, 'h'], [AT.repo, 'r'], [AT.svc], ['   --- End of inner exception stack trace ---', 's'], [AT.svc], [AT.ctl]],
+    eat: [['System.NullReferenceException: Object reference not set to an instance of an object.', 'h'], [AT.ctl]]
+  };
+  // frame state in the logged trace: in / out / wrong
+  const STATE = {
+    re: { ctl: 'in', svc: 'in', repo: 'in' },
+    ex: { ctl: 'in', svc: 'in', repo: 'out' },
+    wrap: { ctl: 'in', svc: 'in', repo: 'in' },
+    eat: { ctl: 'wrong', svc: 'out', repo: 'out' }
+  };
+  const VERDICT = {
+    re: ['good', 'Root cause visible', 'The trace still reaches the repository line that timed out.'],
+    ex: ['bad', 'Root cause lost', 'The trace now starts at LoanService’s catch block. The repository frame, where the timeout happened, is gone.'],
+    wrap: ['good', 'Root cause + context', 'The outer exception says which loan failed. The inner exception keeps the original trace.'],
+    eat: ['bad', 'Wrong error logged', 'The timeout was swallowed and nothing logged it. The controller then hits a null, so the log points at the wrong place.']
+  };
+  const TAG = { in: ['good', 'in trace'], out: ['', 'missing'], wrong: ['warn', 'blamed'] };
+  let mode = 're', run = 0;
+
+  function frameHtml(f, cls, tag) {
+    return `<div class="box ex-frame ${cls}" data-k="${f.k}"><div class="ex-fh"><b>${f.name}</b><span class="pill ${tag[0]}">${tag[1]}</span></div><div class="ex-code">${hl(f.code(mode))}</div></div>`;
+  }
+  function drawFrames(final) {
+    framesEl.innerHTML = FRAMES.map(f => {
+      if (!final) return frameHtml(f, '', ['', 'running']);
+      const s = STATE[mode][f.k];
+      return frameHtml(f, s === 'in' ? 'recv' : s === 'out' ? 'off' : 'ping', TAG[s]);
+    }).join('');
+  }
+  function traceHtml(animate) {
+    const lines = [['fail: Unhandled exception on GET /loans/42', 's']].concat(TRACE[mode]);
+    return lines.map(([t, k], i) => {
+      const cls = k === 'h' ? 'ex-h' : k === 'r' ? 'ex-r' : k === 's' ? 'ex-s' : '';
+      return `<span class="ex-line ${cls}${animate ? ' pop' : ''}"${animate ? ` style="animation-delay:${i * 0.07}s"` : ''}>${esc(t)}</span>`;
+    }).join('\n');
+  }
+  function drawResult(animate) {
+    traceEl.innerHTML = traceHtml(animate);
+    const [c, label, text] = VERDICT[mode];
+    verdict.className = 'pill ' + c; verdict.textContent = label; note.textContent = text;
+  }
+  function render() { run++; drawFrames(true); drawResult(false); }
+
+  async function play() {
+    const id = ++run;
+    drawFrames(false);
+    traceEl.innerHTML = '<span class="ex-s">waiting for the exception…</span>';
+    verdict.className = 'pill'; verdict.textContent = 'Throwing'; note.textContent = '';
+    const box = k => $(`.ex-frame[data-k="${k}"]`, framesEl);
+    // the exception travels up from the repository
+    for (const k of ['repo', 'svc', 'ctl']) {
+      box(k).classList.add('ping');
+      await sleep(420);
+      if (id !== run) return;
+      box(k).classList.remove('ping');
+    }
+    drawFrames(true);
+    drawResult(true);
+  }
+
+  mode = seg(root, 'm', m => { mode = m; render(); });
+  btn.addEventListener('click', play);
+  render();
+})();
+
+/* ---------- GC generations ---------- */
+(() => {
+  const root = $('#v-gc-gens');
+  if (!root) return;
+  const gensEl = $('#gc-gens'), logEl = $('#gc-log'), playBtn = $('#gc-play');
+  const n0El = $('#gc-n0'), n1El = $('#gc-n1'), n2El = $('#gc-n2'), freedEl = $('#gc-freed');
+  const GEN0_MAX = 16, GEN2_MAX = 24, GEN1_EVERY = 4;
+  let objs, req, n0, n1, n2, freed, log, timer = 0, playing = false, visible = true;
+
+  function reset() {
+    objs = []; req = 0; n0 = 0; n1 = 0; n2 = 0; freed = 0; log = [];
+    for (let i = 0; i < 5; i++) request(false);
+    draw();
+  }
+  function note(t) { log.push(t); if (log.length > 4) log.shift(); }
+  function sweep(gen) {
+    const before = objs.length;
+    objs = objs.filter(o => !(o.gen === gen && o.dead));
+    const n = before - objs.length; freed += n; return n;
+  }
+  function promote(gen) {
+    let n = 0;
+    objs.forEach(o => { if (o.gen === gen) { o.gen = gen + 1; n++; } });
+    return n;
+  }
+  function collect() {
+    n0++;
+    const full1 = n0 % GEN1_EVERY === 0;
+    let msg;
+    if (full1) {
+      n1++;
+      const f1 = sweep(1), p1 = promote(1), f0 = sweep(0), p0 = promote(0);
+      msg = `Gen 1 GC: freed ${f0 + f1}, promoted ${p1} to gen 2 and ${p0} to gen 1`;
+    } else {
+      const f0 = sweep(0), p0 = promote(0);
+      msg = `Gen 0 GC: freed ${f0}, promoted ${p0} to gen 1`;
+    }
+    note(msg);
+    if (objs.filter(o => o.gen === 2).length > GEN2_MAX) {
+      n2++;
+      const f2 = sweep(2);
+      note(`Gen 2 GC (slow): freed ${f2}, ${objs.filter(o => o.gen === 2).length} still alive in gen 2`);
+    }
+  }
+  function request(fresh) {
+    req++;
+    objs.forEach(o => { o.fresh = false; });
+    const add = (k, life) => objs.push({ k, life, gen: 0, dead: false, fresh });
+    for (let i = 0; i < 4; i++) add('t', 1);
+    add('m', 4);
+    if (req % 3 === 0) add('c', Infinity);
+    // the request ends: everything ages, request-scoped objects die
+    objs.forEach(o => { if (!o.dead && --o.life <= 0) o.dead = true; });
+    note(`Request ${req}: allocated ${req % 3 === 0 ? 6 : 5} objects, its 4 short-lived objects died when it ended`);
+    if (objs.filter(o => o.gen === 0).length > GEN0_MAX) collect();
+  }
+  function draw() {
+    gensEl.innerHTML = [0, 1, 2].map(g => {
+      const list = objs.filter(o => o.gen === g);
+      const dead = list.filter(o => o.dead).length;
+      const cells = list.map(o => `<i class="gc-o ${o.dead ? 'gc-dead' : 'gc-' + o.k}${o.fresh ? ' pop' : ''}"></i>`).join('');
+      return `<div class="gc-lane"><div class="gc-name">Gen ${g}<small>${list.length} objects, ${dead} dead</small></div><div class="gc-cells">${cells}</div></div>`;
+    }).join('');
+    n0El.textContent = n0; n1El.textContent = n1; n2El.textContent = n2; freedEl.textContent = freed;
+    logEl.innerHTML = log.map((t, i) => `<div${i === log.length - 1 ? ' class="in"' : ''}>${esc(t)}</div>`).join('');
+  }
+  function sync() {
+    const on = playing && visible;
+    if (on === !!timer) return;
+    if (on) timer = setInterval(() => { request(true); draw(); }, 700);
+    else { clearInterval(timer); timer = 0; }
+  }
+  $('#gc-req').addEventListener('click', () => { request(true); draw(); });
+  $('#gc-reset').addEventListener('click', () => { playing = false; playBtn.textContent = 'Play'; sync(); reset(); });
+  playBtn.addEventListener('click', () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; sync(); });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => { visible = e.isIntersecting; sync(); }), { threshold: 0.2 }).observe(root);
+  }
+  reset();
+})();
+
+/* ---------- event-handler leak ---------- */
+(() => {
+  const root = $('#v-gc-leak');
+  if (!root) return;
+  const pubEl = $('#gc-pub'), pagesEl = $('#gc-pages'), aliveEl = $('#gc-alive'), callsEl = $('#gc-calls'), mbEl = $('#gc-mb');
+  let mode = 'leak', pages, next, calls, collected;
+
+  function openClose() {
+    // Dispose runs on close; only the fixed version removes the handler
+    pages.push({ n: next++, open: false, sub: mode === 'leak', fresh: true });
+  }
+  function gc() {
+    const before = pages.length;
+    pages = pages.filter(p => p.open || p.sub);
+    collected += before - pages.length;
+  }
+  function reset() {
+    pages = [{ n: 1, open: true, sub: true }]; next = 2; collected = 0;
+    for (let i = 0; i < 3; i++) openClose();
+    gc();
+    pages.forEach(p => { p.fresh = false; });
+    calls = pages.filter(p => p.sub).length;
+    draw();
+  }
+  function state(p) { return p.open ? 'open' : p.sub ? 'leak' : 'wait'; }
+  const LABEL = { open: 'open', leak: 'closed, still referenced', wait: 'closed, waiting for GC' };
+  function draw(hit) {
+    const subs = pages.filter(p => p.sub);
+    pubEl.innerHTML = `<b>RateFeed (singleton)</b>RatesChanged handlers: ${subs.length ? subs.map(p => `<span class="chip ${p.open ? 'c3' : 'c2'}">Page ${p.n}</span>`).join(' ') : '<span class="gc-none">none</span>'}`;
+    pagesEl.innerHTML = pages.map(p => {
+      const s = state(p);
+      return `<div class="gc-page gc-${s}${p.fresh ? ' pop' : ''}${hit && p.sub ? ' gc-hit' : ''}"><b>Page ${p.n}</b>${LABEL[s]}</div>`;
+    }).join('') + (collected ? `<div class="gc-page gc-gone"><b>${collected} collected</b>memory freed</div>` : '');
+    aliveEl.textContent = pages.length; callsEl.textContent = calls; mbEl.textContent = pages.length * 2;
+  }
+  $('#gc-open').addEventListener('click', () => { pages.forEach(p => { p.fresh = false; }); openClose(); draw(); });
+  $('#gc-run').addEventListener('click', () => { pages.forEach(p => { p.fresh = false; }); gc(); draw(); });
+  $('#gc-rate').addEventListener('click', () => {
+    pages.forEach(p => { p.fresh = false; });
+    calls = pages.filter(p => p.sub).length;
+    draw(true);
+  });
+  mode = seg(root, 'm', m => { mode = m; reset(); });
+  reset();
+})();
+
+/* ---------- xUnit theory rows ---------- */
+(() => {
+  const root = $('#v-ts-theory');
+  if (!root) return;
+  const implEl = $('#ts-impl'), body = $('#ts-body'), failEl = $('#ts-fail'), factEl = $('#ts-fact'), btn = $('#ts-run');
+  const ROWS = [
+    [100000, 'below the minimum'],
+    [400000, 'exactly the minimum'],
+    [1000000, 'plain case'],
+    [1000040, '125.005: half a cent'],
+    [12000000, 'exactly the cap'],
+    [20000000, 'above the cap']
+  ];
+  const FACT = 1000000;
+  // fee in cents, exact integer maths
+  function fee(cents, m) {
+    const n = cents * 125, q = Math.floor(n / 10000), r = n % 10000;
+    let f = m === 'even'
+      ? (r * 2 > 10000 ? q + 1 : r * 2 === 10000 ? q + (q % 2) : q)
+      : (r * 2 >= 10000 ? q + 1 : q);
+    if (m !== 'nomin') f = Math.max(f, 5000);
+    if (m !== 'nocap') f = Math.min(f, 150000);
+    return f;
+  }
+  const money = c => (Math.floor(c / 100)).toLocaleString('en-AU') + '.' + String(c % 100).padStart(2, '0');
+  const ROUND_OK = '    var fee = Math.Round(amount * 0.0125m, 2, MidpointRounding.AwayFromZero);';
+  const CODE = {
+    ok: [ROUND_OK, '    return Math.Clamp(fee, 50m, 1_500m);', -1],
+    even: ['    var fee = Math.Round(amount * 0.0125m, 2);          // ToEven by default', '    return Math.Clamp(fee, 50m, 1_500m);', 0],
+    nomin: [ROUND_OK, '    return Math.Min(fee, 1_500m);', 1],
+    nocap: [ROUND_OK, '    return Math.Max(fee, 50m);', 1]
+  };
+  let mode = 'ok', run = 0;
+
+  function drawImpl() {
+    const [a, b, bug] = CODE[mode];
+    const line = (s, i) => i === bug ? `<span class="ts-bug">${hl(s)}</span>` : hl(s);
+    implEl.innerHTML = [hl('public static decimal Establishment(decimal amount)'), '{', line(a, 0), line(b, 1), '}'].join('\n');
+  }
+  function rowHtml(i, done) {
+    const [c, label] = ROWS[i];
+    const exp = fee(c, 'ok'), act = fee(c, mode), pass = exp === act;
+    const res = done ? `<span class="pill ${pass ? 'good' : 'bad'}">${pass ? 'Pass' : 'Fail'}</span>` : '<span class="pill">…</span>';
+    return `<tr class="${done && !pass ? 'ts-failrow' : ''}"><td><span class="ts-num">${money(c)}</span><span class="ts-note">${label}</span></td><td class="ts-num">${money(exp)}</td><td class="ts-num">${done ? money(act) : ''}</td><td>${res}</td></tr>`;
+  }
+  function stats() {
+    failEl.textContent = ROWS.filter(([c]) => fee(c, 'ok') !== fee(c, mode)).length;
+    const ok = fee(FACT, 'ok') === fee(FACT, mode);
+    factEl.textContent = ok ? 'passes' : 'fails';
+  }
+  function render() {
+    run++;
+    drawImpl();
+    body.innerHTML = ROWS.map((_, i) => rowHtml(i, true)).join('');
+    stats();
+  }
+  async function play() {
+    const id = ++run;
+    drawImpl();
+    body.innerHTML = ROWS.map((_, i) => rowHtml(i, false)).join('');
+    failEl.textContent = '…'; factEl.textContent = '…';
+    for (let i = 0; i < ROWS.length; i++) {
+      await sleep(220);
+      if (id !== run) return;
+      body.rows[i].outerHTML = rowHtml(i, true);
+    }
+    stats();
+  }
+  mode = seg(root, 'm', m => { mode = m; render(); });
+  btn.addEventListener('click', play);
+  render();
+})();
+
+/* ---------- middleware order ---------- */
+(() => {
+  const root = $('#v-mw-order');
+  if (!root) return;
+  const NAMES = {
+    exc: 'UseExceptionHandler()', https: 'UseHttpsRedirection()', files: 'UseStaticFiles()', route: 'UseRouting()',
+    cors: 'UseCors()', authn: 'UseAuthentication()', authz: 'UseAuthorization()', audit: 'UseMiddleware<LoanAuditMiddleware>()',
+    end: 'MapGet("/api/loans/{id}")  endpoint'
+  };
+  const GOOD = ['exc', 'https', 'files', 'route', 'cors', 'authn', 'authz', 'audit'];
+  const PRESETS = {
+    good: GOOD,
+    authz: ['exc', 'https', 'files', 'route', 'cors', 'authz', 'authn', 'audit'],
+    exc: ['https', 'files', 'route', 'cors', 'authn', 'authz', 'audit', 'exc'],
+    cors: ['exc', 'https', 'files', 'route', 'authn', 'authz', 'cors', 'audit']
+  };
+  const REQS = {
+    ok: { label: 'GET /api/loans/1042 from the broker portal, valid token', token: 'valid' },
+    expired: { label: 'GET /api/loans/1042 from the broker portal, expired token', token: 'expired' },
+    dbdown: { label: 'GET /api/loans/1042, valid token, audit database down', token: 'valid', dbdown: true },
+    file: { label: 'GET /img/logo.png, no token', token: null, file: true }
+  };
+  const list = $('#mw-list'), statusEl = $('#mw-status'), verdictEl = $('#mw-verdict'), whyEl = $('#mw-why'), reqEl = $('#mw-req');
+  let order = GOOD.slice(), req = 'ok', run = 0;
+
+  function simulate() {
+    const rq = REQS[req], api = !rq.file;
+    const st = { guard: false, routed: false, endpoint: false, cors: false, user: null, authn: false, authzEarly: false, auditAnon: false };
+    let out = null;
+    const LAYER = {
+      exc: () => { st.guard = true; return ['pass', 'Wraps every layer below it in a try/catch.']; },
+      https: () => ['pass', 'Already HTTPS, so it passes the request on.'],
+      files: () => {
+        if (!rq.file) return ['pass', 'No file at this path, so it passes the request on.'];
+        out = { code: 200, file: true };
+        return ['stop', 'Finds wwwroot/img/logo.png, writes it and short-circuits.'];
+      },
+      route: () => {
+        st.routed = true; st.endpoint = api;
+        return ['pass', api ? 'Matches the endpoint GET /api/loans/{id}.' : 'No endpoint matches this path.'];
+      },
+      cors: () => { st.cors = true; return ['pass', 'Will add Access-Control-Allow-Origin to whatever response comes back.']; },
+      authn: () => {
+        st.authn = true;
+        if (rq.token === 'valid') { st.user = 'broker-17'; return ['pass', 'Reads the bearer token and sets HttpContext.User to broker-17.']; }
+        return ['pass', rq.token === 'expired'
+          ? 'The token has expired, so the user stays anonymous. Authentication never rejects a request by itself.'
+          : 'No token, so the user stays anonymous.'];
+      },
+      authz: () => {
+        if (!st.routed) { st.authzEarly = true; return ['pass', 'Routing hasn’t run, so there is no endpoint and nothing to check.']; }
+        if (!st.endpoint) return ['pass', 'No endpoint, so there is no policy to check.'];
+        if (!st.user) {
+          out = { code: 401 };
+          return ['deny', st.authn ? 'The endpoint needs a signed-in user and this one is anonymous: 401.' : 'Authentication hasn’t run yet, so the user looks anonymous: 401.'];
+        }
+        return ['pass', 'broker-17 meets the endpoint’s policy.'];
+      },
+      audit: () => {
+        if (!api) return ['pass', 'Not an /api path, so there is nothing to record.'];
+        if (rq.dbdown) { out = { code: 500, thrown: 'audit' }; return ['throw', 'The audit insert fails and throws a SqlException.']; }
+        if (!st.user && rq.token === 'valid') st.auditAnon = true;
+        return ['pass', `Records ${st.user || 'anonymous'} reading loan 1042.`];
+      }
+    };
+    const steps = [];
+    for (const k of order) {
+      if (out) { steps.push({ k, kind: 'skip', note: 'Not reached.' }); continue; }
+      const [kind, note] = LAYER[k]();
+      steps.push({ k, kind, note });
+    }
+    if (out) steps.push({ k: 'end', kind: 'skip', note: 'Not reached.' });
+    else if (st.authzEarly) {
+      out = { code: 500, thrown: 'endpoint' };
+      steps.push({ k: 'end', kind: 'throw', note: 'Refuses to run: it has [Authorize] metadata, but authorization ran before routing had chosen it.' });
+    } else {
+      out = { code: 200 };
+      steps.push({ k: 'end', kind: 'stop', note: 'Loads loan 1042 and writes it as JSON.' });
+    }
+    return Object.assign({ steps }, verdict(rq, st, out));
+  }
+
+  function verdict(rq, st, out) {
+    if (out.thrown) {
+      if (!st.guard) return { status: '500 · empty body', cls: 'bad', label: 'Not caught', why: 'The exception was thrown in a layer above the exception handler, so the handler never saw it. The server logs it and sends a bare 500: no problem details body for the portal, and none of your error handling runs.' };
+      if (out.thrown === 'endpoint') return { status: '500 · problem details', cls: 'bad', label: 'Broken', why: 'UseAuthorization ran before UseRouting, so it had no endpoint to check. Rather than run a protected endpoint unchecked, ASP.NET Core throws, and every API call fails.' };
+      return { status: '500 · problem details', cls: 'good', label: 'As intended', why: 'The exception handler sits above the audit middleware, so it catches the exception, logs it and returns a clean problem details response.' };
+    }
+    if (out.code === 401) {
+      if (rq.token === 'valid') return { status: '401 Unauthorized', cls: 'bad', label: 'Broken', why: 'The token is valid, but authorization checked the user before authentication had read the token. Every signed-in broker is turned away.' };
+      if (!st.cors) return { status: '401 · no CORS headers', cls: 'bad', label: 'Broken', why: 'Authorization rejected the request before CORS had added its headers. The browser hides the 401 and reports a CORS error, so the portal can’t tell the broker to sign in again.' };
+      return { status: '401 · with CORS headers', cls: 'good', label: 'As intended', why: 'The 401 carries the CORS headers, so the portal can read it and send the broker to the sign-in page.' };
+    }
+    if (out.file) {
+      if (st.authn) return { status: '200 · logo.png', cls: 'warn', label: 'Works, wasted effort', why: 'The image was served, but only after authentication and other layers ran for a public file. Put UseStaticFiles early so it short-circuits before them.' };
+      return { status: '200 · logo.png', cls: 'good', label: 'As intended', why: 'Static files answered early and short-circuited. Authentication, authorization and the endpoint never ran for a public image.' };
+    }
+    if (st.auditAnon) return { status: '200 OK', cls: 'bad', label: 'Wrong audit row', why: 'The loan came back, but the audit row says anonymous: the custom middleware ran before authentication had set the user.' };
+    return { status: '200 OK', cls: 'good', label: 'As intended', why: 'Loan 1042 comes back as JSON, and the audit row records broker-17.' };
+  }
+
+  function draw(res, upto, now) {
+    const n = order.length;
+    list.innerHTML = res.steps.map((s, i) => {
+      const end = s.k === 'end', shown = i < upto;
+      const cls = i === now ? 'mw-now' : shown ? 'mw-' + s.kind : 'mw-wait';
+      const mv = end ? '' : `<span class="mw-mv"><button type="button" data-k="${s.k}" data-d="-1" aria-label="Move ${esc(NAMES[s.k])} up"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" data-k="${s.k}" data-d="1" aria-label="Move ${esc(NAMES[s.k])} down"${i === n - 1 ? ' disabled' : ''}>↓</button></span>`;
+      return `<li class="mw-row ${cls}${end ? ' mw-end' : ''}" style="--d:${i}"><span class="mw-name">${esc(NAMES[s.k])}</span>${mv}<span class="mw-note">${shown || i === now ? esc(s.note) : ' '}</span></li>`;
+    }).join('');
+  }
+  function result(res) {
+    reqEl.textContent = 'Request: ' + REQS[req].label;
+    if (!res) {
+      statusEl.className = 'pill'; statusEl.textContent = '…';
+      verdictEl.className = 'pill'; verdictEl.textContent = 'walking the pipeline';
+      whyEl.textContent = ' ';
+      return;
+    }
+    statusEl.className = 'pill ' + res.cls; statusEl.textContent = res.status;
+    verdictEl.className = 'pill ' + res.cls; verdictEl.textContent = res.label;
+    whyEl.textContent = res.why;
+  }
+  function update() {
+    ++run;
+    const res = simulate();
+    draw(res, Infinity, -1); result(res);
+  }
+  async function send() {
+    const id = ++run, res = simulate();
+    result(null);
+    const reached = res.steps.filter(s => s.kind !== 'skip').length;
+    for (let i = 0; i < reached; i++) {
+      draw(res, i, i);
+      await sleep(340);
+      if (id !== run) return;
+    }
+    draw(res, Infinity, -1); result(res);
+  }
+
+  list.addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]');
+    if (!b) return;
+    const k = b.dataset.k, d = +b.dataset.d, i = order.indexOf(k), j = i + d;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    update();
+    const same = $(`button[data-k="${k}"][data-d="${d}"]`, list);
+    const target = same && !same.disabled ? same : $(`button[data-k="${k}"]:not(:disabled)`, list);
+    if (target) target.focus();
+  });
+  $$('#mw-pre button').forEach(b => b.addEventListener('click', () => { order = PRESETS[b.dataset.p].slice(); update(); }));
+  $('#mw-send').addEventListener('click', send);
+  req = seg(root, 'm', m => { req = m; update(); }) || 'ok';
+  update();
+})();
+
+/* ---------- cache stampede ---------- */
+(() => {
+  const root = $('#v-ca-stampede');
+  if (!root) return;
+  const N = 50, BASE = 200, PER = 40;   // illustrative: ms for one query alone, extra ms per query running alongside
+  const grid = $('#ca-grid'), calls = $('#ca-calls'), slow = $('#ca-slow'), load = $('#ca-load'), sum = $('#ca-sum');
+  grid.innerHTML = Array.from({ length: N }, () => '<i class="ca-dot"></i>').join('');
+  const dots = $$('.ca-dot', grid);
+  let mode = 'naive', run = 0;
+  const fmt = ms => ms >= 1000 ? (ms / 1000).toFixed(1) + ' s' : ms + ' ms';
+  const paint = cls => dots.forEach(d => { d.className = 'ca-dot' + (cls ? ' ' + cls : ''); });
+
+  function done() {
+    paint('d');
+    if (mode === 'naive') {
+      calls.textContent = N; slow.textContent = fmt(BASE + PER * (N - 1));
+      load.className = ''; load.style.width = '100%';
+      sum.textContent = '50 misses, so 50 identical queries for the same rate sheet. They all run at once, so each one is slower than a single query would be.';
+    } else {
+      calls.textContent = 1; slow.textContent = fmt(BASE);
+      load.className = 'ok'; load.style.width = (100 / N) + '%';
+      sum.textContent = 'One request runs the query. The other 49 wait for it and share its result, so the database sees a single call.';
+    }
+  }
+  async function play() {
+    const id = ++run;
+    paint(''); calls.textContent = '0'; slow.textContent = '…';
+    load.className = mode === 'naive' ? '' : 'ok'; load.style.width = '0%';
+    sum.textContent = 'The key has expired. Requests are arriving…';
+    if (mode === 'naive') {
+      for (let i = 0; i < N; i++) {
+        dots[i].className = 'ca-dot q'; calls.textContent = i + 1; load.style.width = ((i + 1) / N * 100) + '%';
+        await sleep(18);
+        if (id !== run) return;
+      }
+      await sleep(800);
+      for (let i = 0; i < N; i++) {
+        if (id !== run) return;
+        dots[i].className = 'ca-dot d';
+        await sleep(12);
+      }
+    } else {
+      dots[0].className = 'ca-dot q'; calls.textContent = '1'; load.style.width = (100 / N) + '%';
+      for (let i = 1; i < N; i++) {
+        if (id !== run) return;
+        dots[i].className = 'ca-dot w';
+        await sleep(18);
+      }
+      await sleep(450);
+    }
+    if (id !== run) return;
+    done();
+  }
+  mode = seg(root, 'm', m => { mode = m; play(); }) || 'naive';
+  $('#ca-run').addEventListener('click', play);
+  done();
+})();
+
+/* ---------- configuration layers ---------- */
+(() => {
+  const root = $('#v-cf-layers');
+  if (!root) return;
+  const KEYS = ['ConnectionStrings:Los', 'Logging:LogLevel:Default', 'RateService:BaseUrl', 'RateService:TimeoutSeconds', 'Features:NewServiceability', 'Valuation:ApiKey'];
+  const LAYERS = [
+    { id: 'json', name: () => 'appsettings.json', ents: () => [
+      ['ConnectionStrings:Los', 'Server=.;Database=Los;Integrated Security=true'],
+      ['Logging:LogLevel:Default', 'Information'],
+      ['RateService:BaseUrl', 'https://rates.example.com/'],
+      ['RateService:TimeoutSeconds', '15'],
+      ['Features:NewServiceability', 'false'],
+      ['Valuation:ApiKey', '']
+    ] },
+    { id: 'envjson', name: e => `appsettings.${e}.json`, ents: e => e === 'Development'
+      ? [['Logging:LogLevel:Default', 'Debug'], ['RateService:BaseUrl', 'https://rates-test.example.com/'], ['Features:NewServiceability', 'true']]
+      : [['Logging:LogLevel:Default', 'Warning']] },
+    { id: 'secrets', name: () => 'User secrets', dev: true, ents: () => [
+      ['ConnectionStrings:Los', 'Server=(localdb)\\mssqllocaldb;Database=Los;Trusted_Connection=true'],
+      ['Valuation:ApiKey', 'dev-3f9c-local']
+    ] },
+    { id: 'env', name: () => 'Environment variables', ents: e => e === 'Development'
+      ? [['RateService__TimeoutSeconds', '20']]
+      : [['ConnectionStrings__Los', 'Server=tcp:los-sql-prod;Database=Los;Authentication=Active Directory Managed Identity'],
+         ['Valuation__ApiKey', '•••••• (App Service setting)'],
+         ['RateService__TimeoutSeconds', '20']] },
+    { id: 'cmd', name: () => 'Command-line arguments', ents: () => [['--RateService:TimeoutSeconds', '30']] }
+  ];
+  const stack = $('#cf-stack'), body = $('#cf-body');
+  const on = { json: true, envjson: true, secrets: true, env: true, cmd: true };
+  let env = 'Development';
+  const keyOf = raw => raw.replace(/^--/, '').replace(/__/g, ':');
+  const blocked = L => !!L.dev && env !== 'Development';
+  const active = L => on[L.id] && !blocked(L);
+  const show = v => v === '' ? '""' : v;
+
+  function compute() {
+    const res = Object.fromEntries(KEYS.map(k => [k, []]));
+    LAYERS.forEach(L => { if (active(L)) L.ents(env).forEach(([raw, val]) => res[keyOf(raw)].push({ L, val })); });
+    return res;
+  }
+  function render(focusId) {
+    const res = compute();
+    stack.innerHTML = '<div class="cf-edge">Read last · wins</div>' + LAYERS.map((L, i) => [L, i]).reverse().map(([L, i]) => {
+      const act = active(L), bl = blocked(L);
+      const state = bl ? `not loaded in ${env}` : act ? 'on' : 'off';
+      const ents = L.ents(env).map(([raw, val]) => {
+        const key = keyOf(raw), trail = res[key];
+        const cls = !act ? '' : trail[trail.length - 1].L === L ? 'cf-win' : 'cf-lost';
+        const text = L.id === 'env' ? `${raw}=${val}` : L.id === 'cmd' ? `${raw}=${val}` : `${raw} = ${show(val)}`;
+        const map = L.id === 'env' ? ` <span class="cf-map">→ ${esc(key)}</span>` : '';
+        return `<div><span class="${cls}">${esc(text)}</span>${map}</div>`;
+      }).join('') || '<div class="cf-none">(nothing set)</div>';
+      return `<div class="cf-layer${act ? '' : ' cf-off'}"><button type="button" class="cf-tog" data-id="${L.id}" aria-pressed="${act}"${bl ? ' disabled' : ''}><span class="cf-n">${i + 1}</span><span>${esc(L.name(env))}</span><span class="pill cf-sw${act ? ' good' : ''}">${state}</span></button><div class="cf-ents">${ents}</div></div>`;
+    }).join('') + '<div class="cf-edge">Read first</div>';
+    body.innerHTML = KEYS.map(k => {
+      const trail = res[k], last = trail[trail.length - 1];
+      const missing = !last || last.val === '';
+      const val = !last ? '(not set)' : show(last.val);
+      const old = trail.slice(0, -1).map(t => `<s>${esc(show(t.val))}</s>`).join('');
+      return `<tr><td><code>${esc(k)}</code></td><td><span class="cf-val">${esc(val)}</span>${missing ? ' <span class="pill bad">missing</span>' : ''}${old ? `<span class="cf-trail">${old}</span>` : ''}</td><td>${last ? esc(last.L.name(env)) : '—'}</td></tr>`;
+    }).join('');
+    if (focusId) { const b = $(`.cf-tog[data-id="${focusId}"]`, stack); if (b) b.focus(); }
+  }
+  stack.addEventListener('click', e => {
+    const b = e.target.closest('.cf-tog');
+    if (!b || b.disabled) return;
+    on[b.dataset.id] = !on[b.dataset.id];
+    render(b.dataset.id);
+  });
+  env = seg(root, 'm', m => { env = m; render(); }) || 'Development';
+  render();
+})();
+
+/* ---------- trace waterfall ---------- */
+(() => {
+  const fig = $('#v-ob-trace'), wf = $('#ob-wf'), detail = $('#ob-detail');
+  const totalEl = $('#ob-total'), spansEl = $('#ob-spans'), verdict = $('#ob-verdict');
+  const TRACE = '7d3e1c0a9b2f48e6a1c5d4f3b2a19087';
+  const SID = { root: 'a3f1c9e27b5d0846', loan: '5c2e8d14f09b3a67', liab: 'e81b4f0a6d273c95', lenders: '0c7a3e91d2b64f58', val: '9d04b7e3a15f6c28', cc: '2b6fa8d0c4e19357', bureau: 'f47c1e9b08a2d653', save: '6e93d2a5b7f0418c' };
+  const KIND = { server: 'Server (incoming request)', sql: 'Client (SQL Server)', http: 'Client (HTTP)', int: 'Internal (custom ActivitySource)' };
+  const fmt = v => Math.round(v).toLocaleString('en-AU') + ' ms';
+  let mode = 'ok', sel = 'val', rows = [], total = 0, run = 0;
+
+  function build(m) {
+    const out = [];
+    let t = 6;
+    const step = (key, name, kind, depth, dur, more) => { out.push(Object.assign({ key, name, kind, depth, start: t, dur }, more)); t += dur + 4; };
+    step('loan', 'SQL dbo.usp_GetLoanForSubmit', 'sql', 1, 24);
+    if (m === 'n1') {
+      step('liab', 'SQL SELECT … FROM Liabilities', 'sql', 1, 12);
+      const s = t, parts = [];
+      for (let i = 0; i < 30; i++) { parts.push([t, 6]); t += 8; }
+      out.push({ key: 'lenders', name: '30 × SQL SELECT … FROM Lenders', kind: 'sql', depth: 1, start: s, dur: t - s - 2, parts, many: 30 });
+      t += 2;
+    } else {
+      step('liab', 'SQL dbo.usp_GetLiabilities', 'sql', 1, 18);
+    }
+    step('val', 'HTTP POST valuation provider', 'http', 1, m === 'slow' ? 2400 : 240);
+    const cc = { key: 'cc', name: 'CreditCheck', kind: 'int', depth: 1, start: t, dur: 100 };
+    out.push(cc, { key: 'bureau', name: 'HTTP POST credit bureau', kind: 'http', depth: 2, start: t + 5, dur: 90, parent: cc });
+    t += 104;
+    step('save', 'SQL dbo.usp_SaveSubmission', 'sql', 1, 20);
+    const root = { key: 'root', name: 'POST /api/loans/{id}/submit', kind: 'server', depth: 0, start: 0, dur: t - 4 + 6 };
+    out.forEach(r => { if (!r.parent) r.parent = root; });
+    out.unshift(root);
+    return out;
+  }
+
+  function showDetail() {
+    const r = rows.find(x => x.key === sel) || rows[0];
+    const share = Math.round(r.dur / total * 100);
+    const lines = [];
+    if (r.many) {
+      lines.push(`spans      ${r.many}, one per liability, about 6 ms each`);
+      lines.push(`trace id   ${TRACE}`);
+      lines.push(`parent id  ${SID.root}  (${r.parent.name})`);
+      lines.push(`together   ${fmt(r.dur)}  (${share}% of the request)`);
+      lines.push('');
+      lines.push('<span class="ob-cm">-- one query per row: load the lenders in the first query (JOIN) instead</span>');
+    } else {
+      lines.push(`span       ${esc(r.name)}`);
+      lines.push(`kind       ${KIND[r.kind]}`);
+      lines.push(`trace id   ${TRACE}`);
+      lines.push(`span id    ${SID[r.key]}`);
+      lines.push(r.parent ? `parent id  ${SID[r.parent.key]}  (${esc(r.parent.name)})` : 'parent id  none: this is the root span of the trace');
+      lines.push(`duration   ${fmt(r.dur)}${r.parent ? `  (${share}% of the request)` : ''}`);
+      if (r.kind === 'http') {
+        lines.push('');
+        lines.push('<span class="ob-cm">-- header added to the outgoing request:</span>');
+        lines.push(`traceparent: 00-<span class="ob-tr">${TRACE}</span>-<span class="ob-sp">${SID[r.key]}</span>-01`);
+      }
+    }
+    detail.innerHTML = lines.join('\n');
+  }
+
+  function render(anim) {
+    const id = ++run;
+    rows = build(mode);
+    total = rows[0].dur;
+    if (!rows.some(r => r.key === sel)) sel = 'val';
+    const pct = v => (v / total * 100).toFixed(3) + '%';
+    const delay = s => anim ? ` ob-grow" style="animation-delay:${(s / total * 0.6).toFixed(2)}s;` : '" style="';
+    const bar = (kind, s, d) => `<i class="ob-bar ob-k-${kind}${delay(s)}left:${pct(s)};width:${pct(d)}"></i>`;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map(p => `<span style="left:${p * 100}%">${fmt(Math.round(total * p / 10) * 10)}</span>`).join('');
+    wf.innerHTML = rows.map(r => {
+      const bars = r.parts ? r.parts.map(([s, d]) => bar(r.kind, s, d)).join('') : bar(r.kind, r.start, r.dur);
+      return `<button type="button" class="ob-row${r.key === sel ? ' on' : ''}" data-k="${r.key}" aria-pressed="${r.key === sel}"><span class="ob-name" style="padding-left:${r.depth * 0.9}em" title="${esc(r.name)}">${esc(r.name)}</span><span class="ob-track">${bars}</span><span class="ob-ms">${fmt(r.dur)}</span></button>`;
+    }).join('') + `<div class="ob-axis-row" aria-hidden="true"><span></span><span class="ob-axis">${ticks}</span><span></span></div>`;
+    totalEl.textContent = fmt(total);
+    spansEl.textContent = rows.reduce((n, r) => n + (r.many || 1), 0);
+    const focus = rows.find(r => r.key === (mode === 'n1' ? 'lenders' : 'val'));
+    const share = Math.round(focus.dur / total * 100);
+    if (mode === 'n1') { verdict.className = 'pill bad'; verdict.textContent = `Same query 30 times · ${share}% of the request`; }
+    else if (mode === 'slow') { verdict.className = 'pill bad'; verdict.textContent = `Valuation call · ${share}% of the request`; }
+    else { verdict.className = 'pill good'; verdict.textContent = `Largest span: valuation call · ${share}%`; }
+    if (id === run) showDetail();
+  }
+
+  wf.addEventListener('click', e => {
+    const b = e.target.closest('.ob-row'); if (!b) return;
+    sel = b.dataset.k;
+    $$('.ob-row', wf).forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    showDetail();
+  });
+  mode = seg(fig, 'm', m => { mode = m; render(true); });
+  render(false);
+})();
+
+/* ---------- trace sampling ---------- */
+(() => {
+  const fig = $('#v-ob-sample'), grid = $('#ob-grid'), keptEl = $('#ob-kept'), errsEl = $('#ob-errs');
+  const N = 1000, E = 20, RATE = 0.1;
+  let mode = 'head', seed = 20261257, data = [];
+  const cells = [];
+  for (let i = 0; i < N; i++) { const c = document.createElement('i'); cells.push(c); }
+  grid.append(...cells);
+
+  // small seeded generator so the grid is the same on every load until "New traffic"
+  function rng(a) {
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function traffic() {
+    const r = rng(seed);
+    data = Array.from({ length: N }, () => ({ err: false, pick: r() < RATE }));
+    let placed = 0;
+    while (placed < E) { const i = Math.floor(r() * N); if (!data[i].err) { data[i].err = true; placed++; } }
+  }
+  function render() {
+    let kept = 0, errKept = 0;
+    data.forEach((d, i) => {
+      const keep = mode === 'all' || d.pick || (mode === 'tail' && d.err);
+      if (keep) kept++;
+      if (keep && d.err) errKept++;
+      cells[i].className = d.err ? (keep ? 'ob-s-err' : 'ob-s-lost') : (keep ? 'ob-s-keep' : 'ob-s-drop');
+    });
+    keptEl.textContent = kept.toLocaleString('en-AU');
+    errsEl.textContent = `${errKept} / ${E}`;
+  }
+  mode = seg(fig, 'm', m => { mode = m; render(); });
+  $('#ob-reroll').addEventListener('click', () => { seed = (seed * 1103515245 + 12345) >>> 0; traffic(); render(); });
+  traffic();
+  render();
+})();
+
+/* ---------- migration map ---------- */
+(() => {
+  const root = $('#v-mg-map');
+  if (!root) return;
+  const from = $('#mg-from'), to = $('#mg-to'), meter = $('#mg-meter'), level = $('#mg-level'), steps = $('#mg-steps'), watch = $('#mg-watch');
+  const LEVELS = ['', 'Small', 'Moderate', 'Medium', 'Large', 'Rewrite'];
+  const PILL = ['', 'good', 'good', 'warn', 'bad', 'bad'];
+  const MAP = {
+    vblib: {
+      from: 'VB.NET class library on .NET Framework 4.8',
+      to: '.NET Standard 2.0, or multi-targeted net48;net8.0. It stays in VB.',
+      e: 1,
+      steps: ['Convert the project file to SDK-style', 'Set TargetFrameworks to net48;net8.0', 'Update packages that have no modern build', 'Run the tests against both targets'],
+      watch: 'Any use of System.Web or HttpContext.Current has to move out of the library first.'
+    },
+    webforms: {
+      from: 'Web Forms page (.aspx) with VB code-behind',
+      to: 'A new Razor Page, MVC view or Blazor component, written in C#',
+      e: 5,
+      steps: ['Move business logic out of the code-behind into a shared library', 'Put an ASP.NET Core app with YARP in front of the old site', 'Rebuild the page in Razor', 'Switch that one route to the new app'],
+      watch: 'ViewState, postbacks and server controls have no equivalent. The page is rebuilt, not converted.'
+    },
+    wcfsvc: {
+      from: 'WCF service hosted by your app (other systems call it with SOAP)',
+      to: 'CoreWCF (community port), or a new HTTP API or gRPC service',
+      e: 4,
+      steps: ['List the bindings and behaviours the service uses', 'Check CoreWCF supports them, or plan a new API', 'Keep the same contracts so callers don’t change', 'Run old and new side by side until callers move'],
+      watch: 'Callers outside your control may need SOAP for years. Breaking the contract breaks them.'
+    },
+    wcfcli: {
+      from: 'WCF client calling a third party’s SOAP service',
+      to: 'Modern .NET with the System.ServiceModel client packages',
+      e: 2,
+      steps: ['Regenerate the proxy with dotnet-svcutil', 'Move binding settings from app.config into code', 'Test against the third party’s test endpoint'],
+      watch: 'The system.serviceModel section of app.config is not read any more. Settings left there are ignored.'
+    },
+    winsvc: {
+      from: 'VB.NET Windows service that sends XML to third parties',
+      to: 'Worker Service: BackgroundService hosted with AddWindowsService',
+      e: 2,
+      steps: ['Move the OnStart timer loop into ExecuteAsync', 'Move app.config settings to appsettings.json', 'Load each XSLT once and reuse it', 'Install with sc.exe create, as before'],
+      watch: 'XSLT files with msxsl:script blocks stop working. Move those functions into an extension object.'
+    },
+    asp: {
+      from: 'Classic ASP page (.asp, VBScript)',
+      to: 'A rewrite in Razor Pages. Classic ASP is not .NET, so nothing ports.',
+      e: 5,
+      steps: ['Leave it running on IIS behind the same proxy', 'Rewrite one page at a time', 'Share data through the database and stored procedures'],
+      watch: 'Classic ASP session state is separate from ASP.NET session. Don’t count on passing values between them through session.'
+    },
+    winforms: {
+      from: 'VB.NET WinForms desktop app',
+      to: 'net8.0-windows. VB is supported for WinForms.',
+      e: 2,
+      steps: ['Convert to an SDK-style project with UseWindowsForms', 'Check each third-party control has a modern build', 'Open every form in the designer and test it'],
+      watch: 'Runs on Windows only. Old control libraries with no modern build are the usual blocker.'
+    }
+  };
+  function render(m, animate) {
+    const d = MAP[m];
+    from.textContent = d.from; to.textContent = d.to;
+    meter.className = 'mg-meter l' + d.e;
+    level.className = 'pill ' + PILL[d.e]; level.textContent = LEVELS[d.e];
+    steps.innerHTML = d.steps.map((s, i) => `<li${animate ? ` class="pop" style="animation-delay:${i * 60}ms"` : ''}>${esc(s)}</li>`).join('');
+    watch.textContent = d.watch;
+  }
+  const first = seg(root, 'm', m => render(m, true));
+  render(first || 'vblib', false);
+})();
+
+/* ---------- JSON binding under different options ---------- */
+(() => {
+  const root = $('#v-sz-bind');
+  if (!root) return;
+  const jsonEl = $('#sz-json'), optsEl = $('#sz-opts'), body = $('#sz-body'), res = $('#sz-res'), why = $('#sz-why');
+  const presets = $$('#sz-pre button');
+  const PAYLOADS = {
+    camel: [['loanId', '1042'], ['amount', '"650000.00"'], ['status', '"Approved"'], ['settlementDate', '"2026-12-15"']],
+    pascal: [['LoanId', '1042'], ['Amount', '650000.00'], ['Status', '2'], ['SettlementDate', '"2026-12-15"']],
+    snake: [['loan_id', '1042'], ['amount', '650000.00'], ['status', '"Approved"'], ['settlement_date', '"15/12/2026"']]
+  };
+  const OPTS = {
+    def: { ci: false, pol: null, num: false, en: false, code: 'var options = new JsonSerializerOptions();\n// case-sensitive, exact C# names,\n// numbers must not be quoted' },
+    ci: { ci: true, pol: null, num: false, en: false, code: 'var options = new JsonSerializerOptions\n{\n    PropertyNameCaseInsensitive = true\n};' },
+    web: { ci: true, pol: 'camel', num: true, en: false, code: 'var options = JsonSerializerOptions.Web;\n// camelCase, case-insensitive,\n// numbers in quotes allowed' },
+    webenum: { ci: true, pol: 'camel', num: true, en: true, code: 'var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)\n{\n    Converters = { new JsonStringEnumConverter() }\n};' },
+    snake: { ci: false, pol: 'snake', num: false, en: true, code: 'var options = new JsonSerializerOptions\n{\n    PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,\n    Converters = { new JsonStringEnumConverter() }\n};' }
+  };
+  const PROPS = [
+    { name: 'LoanId', type: 'int', clr: 'System.Int32', def: '0' },
+    { name: 'Amount', type: 'decimal', clr: 'System.Decimal', def: '0' },
+    { name: 'Status', type: 'enum', clr: 'LoanStatus', def: 'Draft' },
+    { name: 'SettlementDate', type: 'date', clr: 'System.DateOnly', def: '0001-01-01' }
+  ];
+  const STATUS = ['Draft', 'Submitted', 'Approved', 'Settled'];
+  const policy = (p, n) => p === 'camel' ? n[0].toLowerCase() + n.slice(1)
+    : p === 'snake' ? n.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase() : n;
+  // returns [ok, shownValue]
+  function read(prop, raw, o) {
+    const isStr = raw[0] === '"', text = isStr ? raw.slice(1, -1) : raw;
+    if (raw === 'null') return [false];
+    if (prop.type === 'int') {
+      if (!/^-?\d+$/.test(text) || (isStr && !o.num)) return [false];
+      return [true, text];
+    }
+    if (prop.type === 'decimal') {
+      if (!/^-?\d+(\.\d+)?$/.test(text) || (isStr && !o.num)) return [false];
+      return [true, text];
+    }
+    if (prop.type === 'enum') {
+      if (!isStr) return /^\d+$/.test(text) ? [true, STATUS[+text] || text] : [false];
+      return o.en && STATUS.includes(text) ? [true, text] : [false];
+    }
+    return isStr && /^\d{4}-\d{2}-\d{2}$/.test(text) ? [true, text] : [false];
+  }
+  let mode = 'def', pay = 'camel';
+  function render() {
+    const o = OPTS[mode], data = PAYLOADS[pay];
+    const rows = PROPS.map(p => {
+      const want = policy(o.pol, p.name);
+      const hit = data.find(([k]) => k === want || (o.ci && k.toLowerCase() === want.toLowerCase()));
+      return { p, want, hit };
+    });
+    let fail = -1;
+    // the reader stops at the first value it can't convert (payload order matches property order here)
+    rows.forEach((r, i) => {
+      if (fail >= 0) { r.state = 'skip'; return; }
+      if (!r.hit) { r.state = 'default'; return; }
+      const [ok, v] = read(r.p, r.hit[1], o);
+      r.value = v;
+      if (ok) r.state = 'bound'; else { fail = i; r.state = 'throw'; }
+    });
+    const used = new Set(rows.filter(r => r.hit).map(r => r.hit[0]));
+    jsonEl.innerHTML = '{\n' + data.map(([k, v], i) =>
+      `  <span class="${used.has(k) ? 'val' : 'usr'}">"${esc(k)}"</span>: ${esc(v)}${i < data.length - 1 ? ',' : ''}`).join('\n') + '\n}';
+    optsEl.innerHTML = hl(o.code);
+    body.innerHTML = rows.map(r => {
+      const key = r.hit ? `<span class="sz-key">"${esc(r.hit[0])}"</span>` : `<span class="sz-key sz-dim">none matches "${esc(r.want)}"</span>`;
+      let val, pill;
+      if (fail >= 0) {
+        val = '<span class="sz-dim">no object returned</span>';
+        pill = r.state === 'throw' ? '<span class="pill bad">Throws</span>' : r.state === 'skip' ? '<span class="pill">Not reached</span>'
+          : r.state === 'bound' ? '<span class="pill">Read, then lost</span>' : '<span class="pill">No match</span>';
+      } else if (r.state === 'bound') {
+        val = `<span class="sz-val">${esc(r.value)}</span>`; pill = '<span class="pill good">Bound</span>';
+      } else {
+        val = `<span class="sz-val">${esc(r.p.def)}</span>`; pill = '<span class="pill warn">Default, silently</span>';
+      }
+      return `<tr><td><code>${r.p.type === 'date' ? 'DateOnly' : r.p.type === 'enum' ? 'LoanStatus' : r.p.type} ${r.p.name}</code></td><td>${key}</td><td>${val}</td><td>${pill}</td></tr>`;
+    }).join('');
+    if (fail >= 0) {
+      const r = rows[fail];
+      res.className = 'pill bad'; res.textContent = 'JsonException';
+      why.textContent = `The JSON value could not be converted to ${r.p.clr}. Path: $.${r.hit[0]}`;
+    } else {
+      const miss = rows.filter(r => r.state === 'default').length;
+      if (miss) {
+        res.className = 'pill warn'; res.textContent = `No error, ${miss} of 4 left at default`;
+        why.textContent = miss === 4 ? 'Nothing matched, and Deserialize still returned an object. This is the silent failure.' : 'The call succeeded, so nothing tells you some values are missing.';
+      } else {
+        res.className = 'pill good'; res.textContent = 'All 4 bound';
+        why.textContent = 'Every property found its key and every value had a form these options accept.';
+      }
+    }
+  }
+  mode = seg(root, 'm', m => { mode = m; render(); }) || mode;
+  presets.forEach(b => b.addEventListener('click', () => {
+    pay = b.dataset.p;
+    presets.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    render();
+  }));
+  render();
+})();
+
+/* ---------- regex backtracking growth ---------- */
+(() => {
+  const root = $('#v-rx-bt');
+  if (!root) return;
+  const range = $('#rx-n'), out = $('#rx-n-out'), input = $('#rx-in'), cost = $('#rx-cost'), svg = $('#rx-svg'), res = $('#rx-res');
+  const RATE = 1e8, LIMIT = 0.2 * RATE, MAXN = 40, TOP = 13;   // illustrative: 100M steps/s, 200 ms timeout
+  let mode = 'bt';
+  // steps for a naive backtracking engine rejecting n a's followed by "!"
+  const nested = n => mode === 'nb' ? n + 2 : Math.pow(2, n + 1) - 1;
+  const safe = n => mode === 'nb' ? n + 2 : 2 * n + 1;
+  function fmtSteps(v) { return v >= 1e6 ? Math.round(v).toLocaleString('en-AU') : String(Math.round(v)); }
+  function fmtTime(steps) {
+    const s = steps / RATE;
+    if (s < 0.001) return '< 1 ms';
+    if (s < 1) return Math.round(s * 1000) + ' ms';
+    if (s < 120) return s.toFixed(1) + ' s';
+    if (s < 7200) return Math.round(s / 60) + ' min';
+    if (s < 172800) return (s / 3600).toFixed(1) + ' h';
+    if (s < 3.15e7) return Math.round(s / 86400) + ' days';
+    return (s / 3.15e7).toFixed(1) + ' years';
+  }
+  const x = n => 44 + (n - 1) / (MAXN - 1) * 540;
+  const y = v => 192 - Math.log10(Math.max(1, v)) / TOP * 180;
+  const path = f => Array.from({ length: MAXN }, (_, i) => `${i ? 'L' : 'M'}${x(i + 1).toFixed(1)},${y(f(i + 1)).toFixed(1)}`).join('');
+  function draw(n) {
+    const grid = [[1, '1'], [1e3, '1k'], [1e6, '1M'], [1e9, '1G'], [1e12, '1T']].map(([v, l]) =>
+      `<line class="rx-grid" x1="44" x2="584" y1="${y(v)}" y2="${y(v)}"/><text class="rx-lbl" x="38" y="${y(v) + 4}" text-anchor="end">${l}</text>`).join('');
+    const xs = [1, 10, 20, 30, 40].map(v => `<text class="rx-lbl" x="${x(v)}" y="212" text-anchor="middle">${v}</text>`).join('');
+    svg.innerHTML = grid + xs +
+      `<line class="rx-to" x1="44" x2="584" y1="${y(LIMIT)}" y2="${y(LIMIT)}"/><text class="rx-to-lbl" x="50" y="${y(LIMIT) - 6}">200 ms timeout</text>` +
+      `<line class="rx-cur" x1="${x(n)}" x2="${x(n)}" y1="10" y2="192"/>` +
+      `<path class="rx-bad" d="${path(nested)}"/><path class="rx-good" d="${path(safe)}"/>` +
+      `<circle class="rx-dot-bad" cx="${x(n)}" cy="${y(nested(n))}" r="4.5"/><circle class="rx-dot-good" cx="${x(n)}" cy="${y(safe(n))}" r="4.5"/>`;
+  }
+  function render() {
+    const n = +range.value;
+    out.textContent = n;
+    input.textContent = 'Input: "' + 'a'.repeat(n) + '!"   (' + (n + 1) + ' characters)';
+    const rows = [['^(a+)+$', nested(n), 'bad'], ['^a+$', safe(n), 'good']];
+    const maxLog = Math.log10(Math.pow(2, MAXN + 1));
+    cost.innerHTML = rows.map(([p, v, c]) =>
+      `<span>${esc(p)}</span><span class="bar"><i class="${c}" style="width:${Math.max(2, Math.log10(v + 1) / maxLog * 100).toFixed(1)}%"></i></span><span>${fmtSteps(v)} steps · ${esc(fmtTime(v))}</span>`).join('');
+    const slow = nested(n) > LIMIT;
+    res.className = 'pill ' + (slow ? 'bad' : 'good');
+    res.textContent = slow ? 'RegexMatchTimeoutException at 200 ms' : 'Rejected in ' + fmtTime(nested(n));
+    draw(n);
+  }
+  mode = seg(root, 'm', m => { mode = m; render(); }) || mode;
+  range.addEventListener('input', render);
+  render();
+})();
+
+/* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
+(() => {
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('dfg.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('dfg.' + k, JSON.stringify(v)); } catch (e) { /* storage blocked: features still work for this visit */ } }
+  };
+  const ARTIFACT_URL = 'https://claude.ai/artifact/18eZoTTXh1uZUREK398YQG';
+  const inFrame = (() => { try { return window.top !== window; } catch (e) { return true; } })();
+  const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const titleOf = h => [...h.childNodes].filter(n => !(n.nodeType === 1 && (n.classList.contains('ver') || n.classList.contains('tip-tools')))).map(n => n.textContent).join('').trim();
+  const secs = $$('main .sec');
+  const tips = $$('main .tip');
+  const navLinks = new Map($$('.toc a').map(a => [a.getAttribute('href').slice(1), a]));
+
+  // stable ids (search uses the same scheme and keeps these)
+  const ids = new Set();
+  tips.forEach(t => {
+    const sec = t.closest('.sec'), h = $('h3', t);
+    let id = 'tip-' + slug(sec.id + '-' + (h ? titleOf(h) : $('h2', sec).textContent)).slice(0, 50);
+    while (ids.has(id)) id += '-x';
+    ids.add(id); t.id = id;
+  });
+
+  // study bar
+  const bar = document.createElement('div');
+  bar.className = 'study'; bar.id = 'study';
+  bar.innerHTML = `<div class="seg" role="group" aria-label="Show chapters for level"><button type="button" data-lv="all" aria-pressed="true">All levels</button><button type="button" data-lv="int" aria-pressed="false">Intermediate</button><button type="button" data-lv="adv" aria-pressed="false">Advanced</button></div>
+    <label class="chk" for="lt-hide"><input type="checkbox" id="lt-hide"> Hide learned tips</label>
+    <div class="lt-prog"><span class="stat">Learned <b id="lt-count">0 / 0</b></span><div class="wire-bar"><i id="lt-bar" class="ok"></i></div></div>
+    <button type="button" class="btn ghost" id="lt-reset">Reset progress</button>`;
+  $('.hero').appendChild(bar);
+
+  let learned = new Set(store.get('learned', []));
+  let level = store.get('level', 'all');
+  let hideLearned = store.get('hideLearned', false);
+
+  tips.forEach(t => {
+    const tools = document.createElement('span');
+    tools.className = 'tip-tools';
+    tools.innerHTML = '<button type="button" class="tt-learn" aria-pressed="false" title="Mark this tip as learned">Mark learned</button><button type="button" class="tt-link" title="Copy a link to this tip">Link</button>';
+    const h = $('h3', t);
+    if (h) h.appendChild(tools); else t.prepend(tools);
+  });
+
+  function paintTip(t) {
+    const on = learned.has(t.id), b = $('.tt-learn', t);
+    t.classList.toggle('learned', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? '✓ Learned' : 'Mark learned';
+  }
+  function progress() {
+    const n = tips.filter(t => learned.has(t.id)).length;
+    $('#lt-count').textContent = `${n} / ${tips.length}`;
+    $('#lt-bar').style.width = (n / tips.length * 100) + '%';
+    secs.forEach(s => {
+      const a = navLinks.get(s.id); if (!a) return;
+      const ts = $$('.tip', s), k = ts.filter(t => learned.has(t.id)).length;
+      let sm = $('small.nav-n', a);
+      if (!sm) { sm = document.createElement('small'); sm.className = 'nav-n'; a.appendChild(sm); }
+      sm.textContent = k ? `${k}/${ts.length}` : '';
+    });
+  }
+  function applyFilter() {
+    secs.forEach(s => {
+      const cls = ($('.sec-head .lvl', s) || {}).classList;
+      const show = level === 'all' || !cls || cls.contains(level) || cls.contains('tool');
+      s.hidden = !show;
+      const a = navLinks.get(s.id); if (a) a.parentElement.hidden = !show;
+      $$('.tip', s).forEach(t => { t.hidden = hideLearned && learned.has(t.id); });
+    });
+    $$('.toc h4').forEach(h => { const ul = h.nextElementSibling; h.hidden = !!ul && $$('li', ul).every(li => li.hidden); if (ul) ul.hidden = h.hidden; });
+  }
+  function refresh() { tips.forEach(paintTip); progress(); applyFilter(); }
+
+  document.addEventListener('click', e => {
+    const lb = e.target.closest('.tt-learn');
+    if (lb) {
+      const t = lb.closest('.tip');
+      learned.has(t.id) ? learned.delete(t.id) : learned.add(t.id);
+      store.set('learned', [...learned]); paintTip(t); progress();
+      return;
+    }
+    const kb = e.target.closest('.tt-link');
+    if (kb) {
+      const t = kb.closest('.tip');
+      const url = (inFrame ? ARTIFACT_URL : location.href.split('#')[0]) + '#' + t.id;
+      try { history.replaceState(null, '', '#' + t.id); } catch (err) { /* sandboxed: copying still works */ }
+      const done = ok => { kb.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { kb.textContent = 'Link'; }, 1600); };
+      try { navigator.clipboard.writeText(url).then(() => done(true), () => done(false)); } catch (err) { done(false); }
+    }
+  });
+  level = seg(bar, 'lv', v => { level = v; store.set('level', v); applyFilter(); }) && level;
+  $$('.seg button', bar).forEach(b => b.setAttribute('aria-pressed', b.dataset.lv === level ? 'true' : 'false'));
+  const hide = $('#lt-hide', bar);
+  hide.checked = hideLearned;
+  hide.addEventListener('change', () => { hideLearned = hide.checked; store.set('hideLearned', hideLearned); applyFilter(); });
+  const reset = $('#lt-reset', bar); let armed = 0;
+  reset.addEventListener('click', () => {
+    if (!armed) { reset.textContent = 'Click again to reset'; armed = setTimeout(() => { armed = 0; reset.textContent = 'Reset progress'; }, 3000); return; }
+    clearTimeout(armed); armed = 0; reset.textContent = 'Reset progress';
+    learned = new Set(); store.set('learned', []); store.set('quiz', {}); answers = {};
+    $$('.quiz').forEach(q => q.dispatchEvent(new Event('repaint'))); refresh();
+  });
+
+  // quizzes
+  const QZ = window.QUIZ || {};
+  let answers = store.get('quiz', {});
+  secs.forEach(s => {
+    const qs = QZ[s.id]; if (!qs || !qs.length) return;
+    const box = document.createElement('div');
+    box.className = 'quiz'; box.id = 'quiz-' + s.id;
+    box.innerHTML = `<div class="qz-head"><h3 class="qz-title">Check yourself</h3><span class="stat">Score <b class="qz-score">0 / ${qs.length}</b></span><button type="button" class="btn ghost qz-reset">Try again</button></div>` +
+      qs.map((q, i) => `<fieldset class="qz-q" data-i="${i}"><legend>${i + 1}. ${esc(q.q)}</legend><div class="qz-opts">${q.options.map((o, j) => `<button type="button" class="qz-opt" data-j="${j}">${esc(o)}</button>`).join('')}</div><p class="qz-why" hidden></p></fieldset>`).join('');
+    s.appendChild(box);
+    const key = i => s.id + ':' + i;
+    function paint() {
+      let score = 0;
+      $$('.qz-q', box).forEach(f => {
+        const i = +f.dataset.i, q = qs[i], a = answers[key(i)], why = $('.qz-why', f);
+        $$('.qz-opt', f).forEach((b, j) => {
+          b.className = 'qz-opt'; b.disabled = a !== undefined;
+          if (a !== undefined && j === q.answer) b.classList.add('right');
+          else if (a === j) b.classList.add('wrong');
+        });
+        if (a === undefined) { why.hidden = true; return; }
+        if (a === q.answer) score++;
+        why.hidden = false;
+        why.className = 'qz-why ' + (a === q.answer ? 'ok' : 'no');
+        why.innerHTML = `<b>${a === q.answer ? 'Right' : 'Not quite'}</b>${esc(q.why)}`;
+      });
+      $('.qz-score', box).textContent = `${score} / ${qs.length}`;
+    }
+    box.addEventListener('click', e => {
+      const b = e.target.closest('.qz-opt');
+      if (b && !b.disabled) { answers[key(+b.closest('.qz-q').dataset.i)] = +b.dataset.j; store.set('quiz', answers); paint(); }
+      if (e.target.closest('.qz-reset')) { qs.forEach((_, i) => delete answers[key(i)]); store.set('quiz', answers); paint(); }
+    });
+    box.addEventListener('repaint', paint);
+    paint();
+  });
+
+  // deep links: #tip-... opens and highlights that tip
+  function jump() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    const t = id && document.getElementById(id);
+    if (!t || !t.classList.contains('tip')) return;
+    t.hidden = false; t.closest('.sec').hidden = false;
+    t.scrollIntoView({ block: 'start' });
+    t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash');
+  }
+  addEventListener('hashchange', jump);
+  addEventListener('load', jump);
+
+  refresh();
+})();
+
+/* ---------- glossary tooltips ---------- */
+(() => {
+  const TERMS = [
+    ['Large Object Heap', /\bLarge Object Heap\b/, 'A separate memory area for objects of 85,000 bytes or more. It is cleaned up less often, and cleaning it costs more.'],
+    ['garbage collector', /\bgarbage collect(?:or|ion)\b/i, 'The part of .NET that finds objects nothing uses any more and frees their memory. It costs CPU time and can pause the app briefly.'],
+    ['GC', /\bGC\b/, 'Garbage collector: finds objects nothing uses any more and frees their memory. Running it costs CPU time and can pause the app briefly.'],
+    ['JIT', /\bJIT\b/, 'Just-in-time compiler. Turns compiled .NET code (IL) into machine code the first time each method runs.'],
+    ['AOT', /\bAOT\b/, 'Ahead-of-time compilation: machine code is produced at build time, so there is no JIT work when the app starts.'],
+    ['trimming', /\btrimming\b/i, 'Removing code the app never uses when publishing, so the output is smaller.'],
+    ['DI', /\bDI\b/, 'Dependency injection: a class lists what it needs in its constructor, and the framework creates those objects and passes them in.'],
+    ['DbContext', /\bDbContext\b/, 'The EF Core working session: it opens a database connection when needed and keeps track of the entities you loaded.'],
+    ['DTO', /\bDTOs?\b/, 'Data transfer object: a simple class that only carries data between layers or over the network.'],
+    ['round trip', /\bround trips?\b/i, 'One request sent to the database or an API, plus its reply. Each one costs network time.'],
+    ['thread pool', /\bthread[- ]pool\b/i, 'A shared set of worker threads that .NET reuses for requests and background work. If all of them are busy or blocked, new work waits.'],
+    ['synchronization context', /\bsynchronization context\b/i, 'The rule for where code after an await resumes. In UI apps it is the UI thread; in classic ASP.NET it is the original request’s context.'],
+    ['deadlock', /\bdeadlock\b/i, 'Two things each waiting for the other to finish first, so neither ever does.'],
+    ['idempotency', /\bidempoten(?:t|cy)\b/i, 'Safe to repeat: doing it twice has the same effect as doing it once.'],
+    ['TIME_WAIT', /\bTIME_WAIT\b/, 'The state a closed network connection stays in for a while. It keeps holding its port during that time.'],
+    ['TLS', /\bTLS\b/, 'The encryption set up at the start of every HTTPS connection. It adds one or two network round trips before any data is sent.'],
+    ['change tracker', /\bchange tracker\b/i, 'The part of EF Core that remembers the original values of loaded entities, so SaveChanges knows what to update.'],
+    ['hot path', /\bhot paths?\b/i, 'Code that runs very often, such as once per row or once per request, where small costs add up.'],
+    ['back-pressure', /\bback-pressure\b/i, 'A slow consumer making the producer slow down, instead of work piling up in memory.'],
+    ['devirtualise', /\bdevirtualis(?:e|ing)\b/i, 'The JIT swapping a virtual call, which is looked up at runtime, for a direct call that is faster and can be inlined.'],
+    ['vector instructions', /\bvector(?:ised)? instructions\b|\bvectorised\b/i, 'CPU instructions that work on several values in a single step (also called SIMD).'],
+    ['backoff', /\bbackoff\b/i, 'Waiting longer before each retry, for example 1 s, then 2 s, then 4 s.'],
+    ['jitter', /\bjitter\b/i, 'A small random amount added to each wait, so many clients do not all retry at the same moment.'],
+    ['circuit breaker', /\bcircuit breaker\b/i, 'Stops calling a failing service for a short time, then tests it with a single request before letting traffic through again.'],
+    ['materialise', /\bmateriali[sz]e\b/i, 'Run a lazy query and keep its results, for example with ToList().'],
+    ['ref struct', /\bref structs?\b/i, 'A struct that can only live on the stack, like Span<T>. It cannot be boxed or stored in a field of a class.'],
+    ['allocation', /\ballocat(?:ion|ions|e|es)\b/i, 'Creating a new object on the heap. Each one eventually costs garbage-collection time.'],
+    ['culture', /\bculture\b/i, 'Language and region settings, such as en-AU, that decide how numbers and dates are written and read.'],
+    ['IANA', /\bIANA\b/, 'The standard list of time-zone names, such as Australia/Sydney, used by Linux, macOS and most other systems (Windows has its own names).'],
+    ['index seek', /\bindex seek\b/i, 'Using an index to jump straight to the matching rows, instead of reading the whole table (a scan).'],
+    ['plan cache', /\bplan cache\b/i, 'Where SQL Server keeps compiled query plans so it can reuse them. Near-identical queries can fill it with duplicates.'],
+    ['SQL injection', /\bSQL injection\b/i, 'An attack where text typed by a user ends up running as part of a SQL statement.'],
+    ['deferred execution', /\bdeferred execution\b/i, 'The query runs only when something loops over it or calls ToList(), Count() or First(), not on the line where it is written.'],
+    ['expression tree', /\bexpression trees?\b/i, 'Code stored as data that EF Core can read and translate into SQL, instead of running it as C#.'],
+    ['stable sort', /\bsort is stable\b|\bstable sort\b/i, 'A sort that keeps items with equal keys in their original order.'],
+    ['compatibility level', /\bcompatibility level\b/i, 'A database setting that tells SQL Server which version\u2019s behaviour and features to use.'],
+    ['stack trace', /\bstack traces?\b/i, 'The list of method calls that were running when an exception was thrown, from the failing line up to the first caller. It tells you where the error happened.'],
+    ['exception filter', /\bexception filters?\b/i, 'A when (…) condition on a catch block. If it is false, the catch is skipped and the exception carries on up untouched.'],
+    ['ProblemDetails', /\bProblemDetails\b/, 'A standard JSON shape for API errors (RFC 9457), with fields such as status, title and detail.'],
+    ['promotion', /\bpromot(?:ed|ion|es)\b/i, 'Moving an object that survived a garbage collection into the next, older generation, which is collected less often.'],
+    ['finalizer', /\bfinali[sz]ers?\b/i, 'A method the GC runs before freeing an object, as a last chance to release native resources. It runs at an unknown time on a separate thread.'],
+    ['unmanaged resource', /\bunmanaged resources?\b/i, 'Something outside .NET memory, such as a database connection, file handle or socket. The GC does not know when to release it, so you dispose it yourself.'],
+    ['mock', /\bmock(?:s|ed|ing)?\b/i, 'A stand-in object used in a test in place of a real dependency, so the test controls its answers.'],
+    ['integration test', /\bintegration tests?\b/i, 'A test that runs several real parts together, such as the API pipeline and a database, instead of one class on its own.'],
+    ['flaky', /\bflaky\b/i, 'A test that sometimes passes and sometimes fails with no code change, often because it depends on the time, the network or test order.'],
+    ['short-circuit', /\bshort-circuit(?:s|ing|ed)?\b/i, 'When a middleware writes the response itself and does not call the next one, so the rest of the pipeline never runs.'],
+    ['CORS', /\bCORS\b/, 'Cross-origin resource sharing: response headers that tell a browser a page from another site may read this API’s response.'],
+    ['problem details', /\bproblem details\b/i, 'A standard JSON shape for API errors, with fields such as status, title and detail.'],
+    ['endpoint filter', /\bendpoint filters?\b/i, 'Code that wraps one minimal API endpoint or group. It runs after model binding and can check or reject the handler’s arguments.'],
+    ['cache stampede', /\bcache stampede\b|\bstampedes?\b/i, 'Many requests missing the same cache entry at once, and all running the same expensive query to refill it.'],
+    ['Redis', /\bRedis\b/, 'A fast in-memory data store that runs as its own server. Often used as a cache that several web servers share.'],
+    ['L1 and L2', /\bL[12]\b/, 'Cache levels. L1 is the fast copy in each server’s own memory; L2 is a shared cache, such as Redis, that every server reads.'],
+    ['reference data', /\breference data\b/i, 'Lookup lists that rarely change, such as states, loan products or document types.'],
+    ['user secrets', /\buser secrets\b/i, 'A JSON file in your user profile, outside the project folder, that ASP.NET Core reads in Development. Kept out of source control, but not encrypted.'],
+    ['Key Vault', /\bKey Vault\b/, 'An Azure service that stores secrets, keys and certificates, controls who may read them and can log each read.'],
+    ['managed identity', /\bmanaged identit(?:y|ies)\b/i, 'An identity Azure gives your app, so it can sign in to Key Vault or Azure SQL without a password stored anywhere.'],
+    ['App Service', /\bApp Service\b/, 'Azure’s hosting service for web apps and APIs. Its application settings reach the app as environment variables.'],
+    ['OpenTelemetry', /\bOpenTelemetry\b/, 'An open standard and set of libraries for collecting logs, metrics and traces and sending them to any monitoring tool.'],
+    ['distributed tracing', /\bdistributed tracing\b/i, 'Recording one request as it passes through services, databases and APIs, as a tree of timed steps called spans that share one trace id.'],
+    ['cardinality', /\bcardinality\b/i, 'How many different values, or combinations of tag values, a metric has. Each one is stored separately, so high cardinality costs memory and money.'],
+    ['p95', /\bp95\b/i, 'The 95th percentile: 95% of values are at or below it. For response times, 1 in 20 requests take longer than this.'],
+    ['tail sampling', /\btail sampling\b/i, 'Deciding whether to keep a trace after it has finished, so the decision can depend on the outcome, such as keeping every error.'],
+    ['strangler fig', /\bstrangler fig\b/i, 'Replacing an old system bit by bit: new parts take over one route at a time until the old system can be switched off.'],
+    ['reverse proxy', /\breverse prox(?:y|ies)\b/i, 'A server that receives every request and forwards each one to the app that should handle it. Users only ever see the proxy’s address.'],
+    ['SDK-style', /\bSDK-style\b/i, 'The short modern project file format that starts with <Project Sdk="Microsoft.NET.Sdk">. Modern .NET needs it; old .NET Framework projects use a much longer format.'],
+    ['multi-target', /\bmulti-target(?:ing|ed|s)?\b/i, 'Building one project for several frameworks at once, such as net48 and net8.0, so both old and new apps can reference it.'],
+    ['naming policy', /\bnaming polic(?:y|ies)\b/i, 'A rule that converts C# property names into JSON names, such as LoanId to loanId (camelCase) or loan_id (snake_case).'],
+    ['ISO 8601', /\bISO 8601\b/, 'The international date format that puts the largest unit first, such as 2026-12-15 or 2026-12-15T09:30:00+10:00. It reads the same in every country.'],
+    ['metadata cache', /\bmetadata cache\b/i, 'What the serializer remembers about each type, such as its properties and which converter to use, so it doesn’t have to work it out again.'],
+    ['XML namespace', /\bXML namespaces?\b/i, 'A URI attached to XML element names, such as xmlns="urn:example:valuation". Two elements with the same name but different namespaces count as different elements.'],
+    ['backtracking', /\bbacktrack(?:ing|s)?\b/i, 'When a regex match fails partway, the engine goes back and tries a different way of matching the earlier part of the pattern.'],
+    ['quantifier', /\bquantifiers?\b/i, 'The part of a regex that says how many times something repeats, such as +, * or {4}.'],
+    ['lookaround', /\blookarounds?\b/i, 'A regex check that looks ahead or behind the current position without consuming text, such as (?=\\d).'],
+    ['backreference', /\bbackreferences?\b/i, 'A regex part that must match the same text an earlier group matched, such as \\1.'],
+    ['anchor', /\banchor(?:s|ed)?\b/i, 'A regex symbol that matches a position, not a character, such as ^ for the start or \\z for the very end of the input.'],
+    ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
+  ].sort((a, b) => b[0].length - a[0].length);
+  const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));
+  const SKIP = 'code,pre,a,button,h1,h2,h3,h4,h5,h6,.gl,.chip,.pill,.ver,kbd,label,output,svg,b';
+  $$('main .sec').forEach(sec => {
+    const used = new Set(), nodes = [];
+    $$('.sec-head p, .tip > p, .tip li, .cap, .tbl td', sec).forEach(el => {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+      let n; while ((n = w.nextNode())) nodes.push(n);
+    });
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      for (const [k, re] of TERMS) {
+        if (used.has(k)) continue;
+        const m = re.exec(n.nodeValue);
+        if (!m) continue;
+        used.add(k);
+        const hit = n.splitText(m.index), rest = hit.splitText(m[0].length);
+        const span = document.createElement('span');
+        span.className = 'gl'; span.tabIndex = 0; span.dataset.k = k; span.textContent = hit.nodeValue;
+        hit.replaceWith(span);
+        nodes.splice(i + 1, 0, rest); i--;
+        break;
+      }
+    }
+  });
+  const tip = document.createElement('div');
+  tip.id = 'gl-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+  document.body.appendChild(tip);
+  let cur = null;
+  function show(el) {
+    const g = MAP[el.dataset.k]; if (!g) return;
+    if (cur && cur !== el) cur.removeAttribute('aria-describedby');
+    cur = el; el.setAttribute('aria-describedby', 'gl-tip');
+    tip.innerHTML = `<b>${esc(g[0])}</b>${esc(g[2])}`; tip.hidden = false;
+    const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    const x = Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8));
+    let y = r.top - t.height - 8; if (y < 8) y = r.bottom + 8;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  function hide() { if (cur) cur.removeAttribute('aria-describedby'); cur = null; tip.hidden = true; }
+  document.addEventListener('mouseover', e => { const el = e.target.closest('.gl'); if (el) show(el); });
+  document.addEventListener('mouseout', e => { if (e.target.closest('.gl') && document.activeElement !== e.target.closest('.gl')) hide(); });
+  document.addEventListener('focusin', e => { const el = e.target.closest('.gl'); if (el) show(el); });
+  document.addEventListener('focusout', e => { if (e.target.closest('.gl')) hide(); });
+  document.addEventListener('click', e => { const el = e.target.closest('.gl'); if (el) show(el); else hide(); });
+  addEventListener('scroll', hide, { passive: true });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+})();
+
+/* ---------- search ---------- */
+(() => {
+  const ids = new Set();
+  const titleOf = h => [...h.childNodes].filter(n => !(n.classList && (n.classList.contains('ver') || n.classList.contains('tip-tools')))).map(n => n.textContent).join('').trim();
+  const tips = $$('main .tip').map(t => {
+    const sec = t.closest('.sec'), h = $('h3', t), section = $('h2', sec).textContent.trim();
+    const title = h ? titleOf(h) : section;
+    if (!t.id) {
+      let id = 'tip-' + (sec.id + '-' + title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50);
+      while (ids.has(id)) id += '-x';
+      ids.add(id); t.id = id;
+    }
+    const tools = $('.tip-tools', t);
+    const raw = t.textContent.replace(tools ? tools.textContent : '', '').replace(/\s+/g, ' ').trim();
+    return { el: t, title, section, raw, lower: raw.toLowerCase() };
+  });
+  const openBtn = $('#search-open');
+  const ov = document.createElement('div');
+  ov.className = 'overlay'; ov.hidden = true;
+  ov.innerHTML = `<div class="search-box" role="dialog" aria-modal="true" aria-label="Search tips">
+    <input id="search-q" type="search" placeholder="Search tips, e.g. rounding, deadlock, AddWithValue" autocomplete="off" spellcheck="false" aria-controls="search-results">
+    <ul class="results" id="search-results" role="listbox" aria-label="Matching tips"></ul>
+    <div class="search-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div>`;
+  document.body.appendChild(ov);
+  const q = $('#search-q', ov), list = $('#search-results', ov);
+  let hits = [], sel = 0, lastFocus = null;
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function mark(s, words) {
+    if (!words.length) return esc(s);
+    const re = new RegExp(words.map(reEsc).join('|'), 'gi');
+    let out = '', last = 0, m;
+    while ((m = re.exec(s))) {
+      out += esc(s.slice(last, m.index)) + '<mark>' + esc(m[0]) + '</mark>';
+      last = re.lastIndex;
+    }
+    return out + esc(s.slice(last));
+  }
+  function run() {
+    const words = q.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!words.length) hits = tips.slice(0, 8);
+    else hits = tips.filter(t => words.every(w => t.lower.includes(w)))
+      .map(t => ({ t, s: words.reduce((a, w) => a + (t.title.toLowerCase().includes(w) ? 10 : 0) + (t.section.toLowerCase().includes(w) ? 3 : 0), 0) }))
+      .sort((a, b) => b.s - a.s).slice(0, 12).map(x => x.t);
+    sel = 0;
+    list.innerHTML = hits.length ? hits.map((t, i) => {
+      let snip = '';
+      if (words.length) { const i0 = t.lower.indexOf(words[0]); snip = (i0 > 50 ? '…' : '') + t.raw.slice(Math.max(0, i0 - 50), i0 + 110) + '…'; }
+      return `<li><button type="button" role="option" aria-selected="${i === 0}" data-i="${i}"><span class="r-s">${esc(t.section)}</span><span class="r-t">${mark(t.title, words)}</span>${snip ? `<span class="r-x">${mark(snip, words)}</span>` : ''}</button></li>`;
+    }).join('') : '<li class="r-x" style="padding:12px">No tips match. Try a shorter word.</li>';
+  }
+  function open() { lastFocus = document.activeElement; ov.hidden = false; q.value = ''; run(); q.focus(); }
+  function close() { ov.hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+  function go(i) {
+    const t = hits[i]; if (!t) return;
+    ov.hidden = true;
+    t.el.hidden = false; t.el.closest('.sec').hidden = false;   // may be hidden by the level filter or "hide learned"
+    t.el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' });
+    t.el.classList.remove('flash'); void t.el.offsetWidth; t.el.classList.add('flash');
+    const f = $('h3', t.el) || t.el; f.setAttribute('tabindex', '-1'); f.focus({ preventScroll: true });
+  }
+  function select(i) {
+    const btns = $$('button[data-i]', list); if (!btns.length) return;
+    sel = (i + btns.length) % btns.length;
+    btns.forEach((b, j) => b.setAttribute('aria-selected', j === sel ? 'true' : 'false'));
+    btns[sel].scrollIntoView({ block: 'nearest' });
+  }
+  openBtn.addEventListener('click', open);
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  list.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) go(+b.dataset.i); });
+  q.addEventListener('input', run);
+  q.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); select(sel + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); select(sel - 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); go(sel); }
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ov.hidden ? open() : close(); }
+    else if (e.key === '/' && ov.hidden && !/^(input|textarea|select)$/i.test(document.activeElement.tagName)) { e.preventDefault(); open(); }
+    else if (e.key === 'Escape' && !ov.hidden) close();
+  });
 })();
 
 /* ---------- nav highlight ---------- */

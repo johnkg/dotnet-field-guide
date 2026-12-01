@@ -22,17 +22,22 @@
     <span><i class="lvl tool">Toolbox</i></span>
     <span><i class="ver">C# 12</i> version where the feature arrived</span>
     <span><b class="mono" style="color:var(--teal);font-size:.7rem;letter-spacing:.14em">WHY</b> the plain-language reason behind each tip</span>
+    <span><span class="gl" style="cursor:default">dotted words</span> hover or tap for a plain definition</span>
+    <span><kbd>Ctrl K</kbd> or <kbd>/</kbd> search every tip</span>
   </div>
 </header>
 
 <div class="shell">
 <nav class="toc" aria-label="Chapters">
+  <button type="button" class="search-btn" id="search-open">Search tips <kbd>Ctrl K</kbd></button>
   <h4>Intermediate</h4>
   <ul>
     <li><a href="#language">Language features</a></li>
     <li><a href="#linq">LINQ &amp; collections</a></li>
     <li><a href="#async">Async</a></li>
     <li><a href="#plumbing">App plumbing</a></li>
+    <li><a href="#money">Money &amp; dates</a></li>
+    <li><a href="#sqlsafety">SQL safety</a></li>
   </ul>
   <h4>Advanced</h4>
   <ul>
@@ -40,13 +45,33 @@
     <li><a href="#generators">Source generators</a></li>
     <li><a href="#channels">Channels</a></li>
     <li><a href="#efcore">EF Core</a></li>
+    <li><a href="#resilience">Resilience</a></li>
     <li><a href="#build">Build &amp; tooling</a></li>
+  </ul>
+  <h4>Reliability</h4>
+  <ul>
+    <li><a href="#exceptions">Exceptions</a></li>
+    <li><a href="#memory">Memory &amp; GC</a></li>
+    <li><a href="#testing">Testing</a></li>
+  </ul>
+  <h4>Web APIs</h4>
+  <ul>
+    <li><a href="#middleware">Middleware pipeline</a></li>
+    <li><a href="#caching">Caching</a></li>
+    <li><a href="#config">Configuration layers</a></li>
+    <li><a href="#observability">Observability</a></li>
+  </ul>
+  <h4>Your stack</h4>
+  <ul>
+    <li><a href="#migration">Framework → modern .NET</a></li>
+    <li><a href="#serialization">JSON &amp; XML</a></li>
+    <li><a href="#regex">Regex safety</a></li>
+    <li><a href="#vb">VB.NET notes</a></li>
   </ul>
   <h4>Toolbox</h4>
   <ul>
     <li><a href="#cli">CLI &amp; diagnostics</a></li>
     <li><a href="#debug">Debugging</a></li>
-    <li><a href="#vb">VB.NET notes</a></li>
   </ul>
 </nav>
 
@@ -218,6 +243,37 @@ public static class StringExtensions
   </div>
 
   <article class="tip">
+    <h3>Deferred execution: queries run when you loop</h3>
+    <p>Calling <code>Where</code> or <code>Select</code> doesn't do any work yet. It builds a pipeline, which is called deferred execution. The work happens when something loops over the result (<code>foreach</code>, <code>ToList()</code>, <code>Count()</code>, <code>First()</code>), and items flow through the pipeline one at a time (except sorting and grouping, which have to read everything first). That's why <code>Take</code>, <code>First</code> and <code>Any</code> can stop early.</p>
+    <p class="why"><b>Why</b>You only pay for the items you actually use: asking for the first two matches doesn't check the whole list. The catch is that the query reads its inputs when it runs, not when you wrote it, so a variable changed in between changes the result.</p>
+    <figure class="viz" id="v-pipe">
+      <div class="viz-bar"><span class="viz-label">Live model · Where(Amount &gt; 250k).Select(Id).Take(2)</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Pipeline"><button type="button" data-m="lazy" aria-pressed="true">Lazy, as written</button><button type="button" data-m="eager" aria-pressed="false">ToList() after Where</button></div>
+          <button class="btn" type="button" id="pl-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage pl">
+        <div class="pl-row"><span class="pl-lab">source</span><span class="pl-row" id="pl-src"></span></div>
+        <div class="pl-note" id="pl-note"></div>
+        <div class="pl-row"><span class="pl-lab">result</span><span class="pl-row" id="pl-res"></span></div>
+        <div class="stat">Items checked by Where <b id="pl-where">4</b> of 8</div>
+      </div>
+      <p class="cap">Grey: never touched. Red: checked and filtered out. Green: passed the filter. In the lazy version, loans 5 to 8 are never looked at.</p>
+    </figure>
+<pre><code class="cs">var firstTwo = loans
+    .Where(l => l.Amount > 250_000m)    // nothing runs yet
+    .Select(l => l.Id)
+    .Take(2);
+foreach (var id in firstTwo) { }       // runs now, item by item, stops after 2
+
+var min = 250_000m;
+var big = loans.Where(l => l.Amount > min);
+min = 1_000_000m;
+int count = big.Count();                // uses 1,000,000: min is read when the query runs</code></pre>
+  </article>
+
+<article class="tip">
     <h3>Multiple enumeration</h3>
     <p>An <code>IEnumerable</code> from EF, a file reader or a generator runs its work on every <code>foreach</code>, <code>Count()</code> or <code>Any()</code>. Materialise once with <code>ToList()</code> when you need it twice.</p>
     <p class="why"><b>Why</b>Every enumeration repeats all the work. Against a database that's another round trip. Against data that changes, the second pass can even return different rows, so the count and the loop disagree.</p>
@@ -244,6 +300,64 @@ public static class StringExtensions
   </article>
 
   <article class="tip">
+    <h3><code>IQueryable</code> vs <code>IEnumerable</code>: where the filter runs</h3>
+    <p>On an EF Core <code>DbSet</code>, LINQ builds an <code>IQueryable</code>: an expression tree that EF turns into SQL. After <code>AsEnumerable()</code>, <code>ToList()</code>, or anything typed as <code>IEnumerable&lt;T&gt;</code>, every later operator runs in C# on rows that have already been downloaded. If EF can't translate part of a <code>Where</code>, such as a call to your own C# method, EF Core 3 and later throw an error instead of quietly downloading everything. Only the final <code>Select</code> may call your own methods; EF runs that last step in C#.</p>
+    <p class="why"><b>Why</b>The two versions look almost the same in code, but one sends 12 rows over the network and the other sends the whole table, then throws most of it away. The trap is easy to miss when a helper method returns <code>IEnumerable&lt;Loan&gt;</code>: every filter the caller adds then runs in memory.</p>
+    <figure class="viz" id="v-iq">
+      <div class="viz-bar"><span class="viz-label">Live model · Loans table: 48,000 rows, 12 open</span>
+        <div class="seg" role="group" aria-label="Where the filter runs"><button type="button" data-m="q" aria-pressed="true">IQueryable</button><button type="button" data-m="enum" aria-pressed="false">AsEnumerable() first</button><button type="button" data-m="list" aria-pressed="false">ToList() first</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="sqlout" id="iq-sql"></div>
+        <div class="stat">Rows sent over the network <b id="iq-rows">12</b></div>
+        <div class="wire-bar"><i id="iq-bar"></i></div>
+        <div class="stat" id="iq-note"></div>
+      </div>
+    </figure>
+<pre><code class="cs">// filter runs in SQL: WHERE [l].[Status] = N'Open'
+var open = await db.Loans.Where(l => l.Status == "Open").ToListAsync(ct);
+
+// filter runs in C#, after every row is downloaded
+var open2 = db.Loans.AsEnumerable().Where(l => l.Status == "Open").ToList();
+
+// the same trap, hidden behind a return type
+IEnumerable&lt;Loan&gt; AllLoans() => db.Loans;
+var open3 = AllLoans().Where(l => l.Status == "Open").ToList();    // whole table
+
+// can't be translated: throws InvalidOperationException
+var risky = db.Loans.Where(l => IsHighRisk(l)).ToList();</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>Select</code> vs <code>SelectMany</code></h3>
+    <p><code>Select</code> turns each item into one result. When each loan has a list of applicants, that gives you a list of lists. <code>SelectMany</code> flattens them into one sequence.</p>
+    <p class="why"><b>Why</b>When you want "every applicant on these loans", nested lists force a second loop. <code>SelectMany</code> flattens in one step, and in EF Core it becomes a single SQL query with a join.</p>
+    <figure class="viz" id="v-sm">
+      <div class="viz-bar"><span class="viz-label">Live model · 3 loans and their applicants</span>
+        <div class="seg" role="group" aria-label="Operator"><button type="button" data-m="sel" aria-pressed="true">Select</button><button type="button" data-m="many" aria-pressed="false">SelectMany</button></div>
+      </div>
+      <div class="viz-stage"><div class="sm" id="sm"></div><div class="stat" id="sm-type"></div></div>
+    </figure>
+<pre><code class="cs">var nested = loans.Select(l => l.Applicants);              // 3 lists, one per loan
+IEnumerable&lt;Applicant&gt; flat = loans.SelectMany(l => l.Applicants);        // 6 applicants
+
+// keep the parent as well
+var pairs = loans.SelectMany(l => l.Applicants, (l, a) => new { l.Id, a.Name });</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>First</code>, <code>Single</code> and the <code>OrDefault</code> versions</h3>
+    <p><code>First</code> takes the first match and stops. <code>Single</code> insists there is exactly one, so it keeps looking for a second. The <code>OrDefault</code> versions return <code>null</code> (or the type's default value) instead of throwing when nothing matches, but <code>SingleOrDefault</code> still throws if two or more items match. In EF Core, <code>First</code> becomes <code>TOP(1)</code> and <code>Single</code> becomes <code>TOP(2)</code>.</p>
+    <p class="why"><b>Why</b>The method name states what you expect. <code>Single</code> turns a data bug, like a duplicate row, into an immediate error instead of a silently wrong answer. <code>FirstOrDefault</code> is right when "none" is normal, but it can hide duplicates you didn't expect.</p>
+    <figure class="viz" id="v-first">
+      <div class="viz-bar"><span class="viz-label">Live model · loans.X(l =&gt; l.Id == 1042)</span>
+        <div class="seg" role="group" aria-label="Matching items"><button type="button" data-m="0" aria-pressed="false">0 matches</button><button type="button" data-m="1" aria-pressed="true">1 match</button><button type="button" data-m="2" aria-pressed="false">2 matches</button></div>
+      </div>
+      <div class="viz-stage"><div class="tbl"><table><thead><tr><th>Method</th><th>Result</th><th>Stops at</th></tr></thead><tbody id="first-body"></tbody></table></div></div>
+    </figure>
+  </article>
+
+<article class="tip">
     <h3>Newer operators <span class="ver">.NET 6 · .NET 9</span></h3>
     <p><code>Chunk</code>, <code>DistinctBy</code>, <code>MaxBy</code>/<code>MinBy</code> (.NET 6); <code>CountBy</code>, <code>AggregateBy</code>, <code>Index</code> (.NET 9). They replace a lot of hand-written <code>GroupBy</code> code.</p>
     <p class="why"><b>Why</b>They say what you mean in one call, and they're already tested. Hand-written versions are longer and easy to get wrong. <code>MaxBy</code> says "find the biggest" directly, in a single pass.</p>
@@ -281,6 +395,46 @@ static readonly FrozenDictionary&lt;string, int&gt; States =
 // update in place, single lookup
 ref var count = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, key, out _);
 count++;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Match two lists with a lookup, not a nested loop</h3>
+    <p>Calling <code>Where</code> on one list inside a loop over another compares every pair. Build a lookup first (or use <code>Join</code>/<code>GroupJoin</code>, which do the same thing internally) and each match becomes a direct jump.</p>
+    <p class="why"><b>Why</b>The nested loop's work grows with loans <em>times</em> applicants. You won't notice with 10 loans in testing, but it's painfully slow with 5,000 in production. The lookup's work grows with loans <em>plus</em> applicants.</p>
+    <figure class="viz" id="v-nest">
+      <div class="viz-bar"><span class="viz-label">Live model · 3 applicants per loan</span>
+        <label for="nest-n" style="display:flex;gap:8px;align-items:center">loans = <output id="nest-out" class="mono">500</output><input type="range" id="nest-n" min="10" max="5000" step="10" value="500" style="width:140px"></label>
+      </div>
+      <div class="viz-stage"><div class="cost" id="nest"></div><div class="stat" id="nest-x"></div></div>
+      <p class="cap">Counts are the comparisons or lookups each approach makes, not timings.</p>
+    </figure>
+<pre><code class="cs">// work grows with loans × applicants
+foreach (var loan in loans)
+    loan.People = applicants.Where(a => a.LoanId == loan.Id).ToList();
+
+// work grows with loans + applicants
+var byLoan = applicants.ToLookup(a => a.LoanId);
+foreach (var loan in loans)
+    loan.People = byLoan[loan.Id].ToList();</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>OrderBy</code> then <code>ThenBy</code>, never <code>OrderBy</code> twice</h3>
+    <p>A second <code>OrderBy</code> starts a new sort instead of adding a tie-breaker. In LINQ to Objects the sort is stable, so the first key ends up only breaking ties, which is the opposite of what you meant. In EF Core the first <code>OrderBy</code> is dropped entirely, so the SQL sorts by Amount only.</p>
+    <p class="why"><b>Why</b>It compiles and the output looks almost right, so it slips through testing and review. <code>ThenBy</code> says exactly what you mean: sort by this, and among equal values, by that.</p>
+<pre><code class="cs">var wrong = loans.OrderBy(l => l.State).OrderBy(l => l.Amount);   // Amount first; State only breaks ties
+var right = loans.OrderBy(l => l.State).ThenBy(l => l.Amount);    // State first, then Amount within each state</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>Contains</code> with a list in EF Core <span class="ver">EF Core 8</span></h3>
+    <p><code>ids.Contains(l.Id)</code> becomes SQL <code>IN</code>. Up to EF Core 7 the values were pasted into the SQL text as constants. EF Core 8 and 9 send the whole list as one JSON parameter, read with <code>OPENJSON</code>, which needs SQL Server 2016 or later at compatibility level 130 or higher. EF Core 10 sends each value as its own parameter (<code>IN (@ids1, @ids2, …)</code>), padded so lists of similar size share a plan.</p>
+    <p class="why"><b>Why</b>Pasted-in constants make a new SQL text, and a new cached plan, for every different list. Sending the list as parameters lets SQL Server reuse a plan (one plan for every list size isn’t always a good plan, which is why EF Core 10 changed the approach again). If your database runs at an older compatibility level, tell EF with <code>UseCompatibilityLevel</code>, or the query fails.</p>
+<pre><code class="cs">int[] ids = [1042, 1043, 1044];
+var picked = await db.Loans.Where(l => ids.Contains(l.Id)).ToListAsync(ct);
+// EF Core 8 (simplified): WHERE [l].[Id] IN (SELECT [i].[value] FROM OPENJSON(@ids) WITH ([value] int '$') AS [i])
+
+options.UseSqlServer(connectionString, o => o.UseCompatibilityLevel(120));   // older databases</code></pre>
   </article>
 </section>
 
@@ -481,6 +635,185 @@ log.LogInformation("Loan {LoanId} saved", id);   // LoanId is a field</code></pr
   </article>
 </section>
 
+<!-- ============ MONEY ============ -->
+<section class="sec" id="money">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Money, dates &amp; rounding</h2>
+    <p>Loan amounts, rates and dates have to be exact. Small type choices here decide whether a repayment schedule is right to the cent.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>decimal</code> for money, never <code>double</code></h3>
+    <p><code>double</code> stores numbers as binary fractions, and most decimal fractions, such as 0.1, have no exact binary form. Every operation adds a tiny error, and the errors add up. <code>decimal</code> stores base-10 digits, so 0.1 is exactly 0.1. SQL Server's <code>decimal</code> and <code>money</code> columns map to C# <code>decimal</code>; <code>float</code> maps to <code>double</code>.</p>
+    <p class="why"><b>Why</b>Customers, auditors and the database all expect amounts that are exact to the cent. A total of 0.9999999999999999 instead of 1.0 fails an equality check, and the error grows over thousands of instalments.</p>
+<pre><code class="cs">double d = 0;
+for (int i = 0; i &lt; 10; i++) d += 0.1;     // 0.9999999999999999
+
+decimal m = 0;
+for (int i = 0; i &lt; 10; i++) m += 0.1m;    // 1.0
+
+Console.WriteLine(d == 1.0);    // False
+Console.WriteLine(m == 1.0m);   // True</code></pre>
+    <figure class="viz" id="v-float">
+      <div class="viz-bar"><span class="viz-label">Live model · add the same amount N times</span>
+        <div class="row-ctl">
+          <label for="fl-step">add <select id="fl-step"><option value="1" selected>0.1</option><option value="2">0.2</option><option value="3">0.3</option><option value="7">0.7</option></select></label>
+          <label for="fl-n" style="display:flex;gap:8px;align-items:center">N = <output id="fl-n-out" class="mono">10</output><input type="range" id="fl-n" min="1" max="30" value="10" style="width:130px"></label>
+        </div>
+      </div>
+      <div class="viz-stage fl">
+        <div class="fl-row"><b>double</b><span class="fl-val" id="fl-d"></span><span class="pill" id="fl-deq"></span></div>
+        <div class="fl-row"><b>decimal</b><span class="fl-val" id="fl-m"></span><span class="pill" id="fl-meq"></span></div>
+      </div>
+      <p class="cap">The double column is computed live with real 64-bit floating point, the same format C# <code>double</code> uses. Some totals happen to come out exact and others don't, and you can't tell in advance which.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Rounding: always say which mode</h3>
+    <p><code>Math.Round</code> uses banker's rounding by default (<code>MidpointRounding.ToEven</code>): a value exactly halfway goes to the nearest even digit, so 2.5 becomes 2 and 3.5 becomes 4. SQL Server's <code>ROUND()</code> rounds halves away from zero, so 2.5 becomes 3. Pass the mode explicitly so C# and SQL agree.</p>
+    <p class="why"><b>Why</b>Banker's rounding avoids a small upward bias when you round many values, which is why it's the default. But if a stored procedure rounds one way and C# rounds the other, they disagree by a cent on every halfway value, and reconciliations stop balancing.</p>
+<pre><code class="cs">Math.Round(2.5m);                                         // 2    (ToEven, the default)
+Math.Round(2.5m, MidpointRounding.AwayFromZero);          // 3    (same as SQL ROUND)
+Math.Round(12.345m, 2, MidpointRounding.AwayFromZero);    // 12.35
+Math.Round(-2.5m, MidpointRounding.ToZero);               // -2</code></pre>
+    <figure class="viz" id="v-round">
+      <div class="viz-bar"><span class="viz-label">Live model · exact decimal rounding</span></div>
+      <div class="viz-stage">
+        <div class="row-ctl">
+          <label for="rd-in">Value <input id="rd-in" class="field" value="2.5" inputmode="decimal" autocomplete="off" style="width:8em"></label>
+          <label for="rd-dp">Decimal places <select id="rd-dp"><option selected>0</option><option>1</option><option>2</option></select></label>
+        </div>
+        <div class="presets" id="rd-pre">
+          <button type="button" data-v="2.5" data-dp="0">2.5</button><button type="button" data-v="3.5" data-dp="0">3.5</button><button type="button" data-v="-2.5" data-dp="0">-2.5</button><button type="button" data-v="12.345" data-dp="2">12.345 → 2 dp</button><button type="button" data-v="0.125" data-dp="2">0.125 → 2 dp</button><button type="button" data-v="7.4" data-dp="0">7.4</button>
+        </div>
+        <div class="tbl"><table><thead><tr><th>Call</th><th>Result</th><th>Note</th></tr></thead><tbody id="rd-body"></tbody></table></div>
+      </div>
+      <p class="cap">Amber rows give a different answer from C#'s default. The last three modes aren't midpoint rules: they push every value in one direction, not just halves.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Dates: <code>DateOnly</code>, <code>DateTimeOffset</code> and time zones <span class="ver">DateOnly .NET 6</span></h3>
+    <p>Pick the type by what the value means. A date of birth or settlement date is a calendar day: use <code>DateOnly</code> (EF Core 8 maps it to SQL <code>date</code>). A moment when something happened, such as "submitted at", is an instant: store it in UTC, or as <code>DateTimeOffset</code> so the offset travels with it. Avoid <code>DateTime.Now</code> in server code, because it's the server's local time.</p>
+    <p class="why"><b>Why</b>If a date of birth is stored as midnight local time, converting it to a time zone further west moves it to the afternoon or evening of the day before, and the customer's birthday shifts by a day. An instant without an offset can't be compared correctly across time zones or daylight-saving changes.</p>
+    <figure class="viz" id="v-tz">
+      <div class="viz-bar"><span class="viz-label">Live model · date of birth 2 May 1990, entered in Sydney</span>
+        <div class="seg" role="group" aria-label="Stored as"><button type="button" data-m="dt" aria-pressed="true">DateTime at local midnight</button><button type="button" data-m="do" aria-pressed="false">DateOnly</button></div>
+      </div>
+      <div class="viz-stage tz">
+        <div class="stat" id="tz-stored"></div>
+        <div class="tz" id="tz-rows"></div>
+      </div>
+      <p class="cap">Offsets in May 1990: Auckland UTC+12, Sydney UTC+10, Perth UTC+8, London UTC+1 (summer time). Once the value has been turned into a UTC instant, anyone west of Sydney sees 1 May.</p>
+    </figure>
+<pre><code class="cs">DateOnly dob = new(1990, 5, 2);                          // a calendar day, no time zone
+DateTimeOffset submitted = DateTimeOffset.UtcNow;        // an instant
+
+var sydney = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");   // IANA ids work on Windows from .NET 6 (needs ICU)
+DateTimeOffset shown = TimeZoneInfo.ConvertTime(submitted, sydney);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Culture-safe parsing and comparing</h3>
+    <p><code>decimal.Parse</code>, <code>ToString</code> and <code>DateTime.Parse</code> use the current culture unless you pass one. Use <code>CultureInfo.InvariantCulture</code> for machine data (files, XML, JSON, API calls) and a specific culture only for text people read. Compare codes and keys with <code>StringComparison.Ordinal</code> or <code>OrdinalIgnoreCase</code>.</p>
+    <p class="why"><b>Why</b>The same code behaves differently on a server set to another region. "1,234.50" parses as 1234.5 in en-AU but throws in de-DE, where the comma is the decimal point, and "1,5" means one and a half in Germany but 15 in Australia. Culture-aware comparison has surprises too: in Turkish, "i" and "I" are not the same letter.</p>
+<pre><code class="cs">var amount = decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture);
+
+string forXml  = amount.ToString(CultureInfo.InvariantCulture);                  // 1234.50
+string forUser = amount.ToString("C", CultureInfo.GetCultureInfo("en-AU"));    // $1,234.50
+
+bool isNsw = string.Equals(state, "nsw", StringComparison.OrdinalIgnoreCase);</code></pre>
+  </article>
+</section>
+
+<!-- ============ SQL SAFETY ============ -->
+<section class="sec" id="sqlsafety">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>SQL safety from C#</h2>
+    <p>How C# code hands values to SQL Server decides whether a name like O'Brien breaks a page, and whether a query uses an index or reads every row.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Parameters, never concatenation</h3>
+    <p>When you build SQL by gluing strings together, the user's input becomes part of the SQL text. A parameter sends the value separately, and SQL Server always treats it as data, never as SQL.</p>
+    <p class="why"><b>Why</b>Once the strings are glued together, the database can't tell your SQL from the user's text. A quote in a surname breaks the query, and a crafted value can rewrite it to return every row or run a second statement. That's SQL injection, still one of the most common attacks.</p>
+    <figure class="viz" id="v-inj">
+      <div class="viz-bar"><span class="viz-label">Live model · what reaches SQL Server</span>
+        <div class="seg" role="group" aria-label="How the query is built"><button type="button" data-m="cat" aria-pressed="true">Concatenated</button><button type="button" data-m="par" aria-pressed="false">Parameterised</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="inj-in">
+          <label for="inj-q">Surname typed into the search box</label>
+          <input id="inj-q" class="field" value="O'Brien" autocomplete="off" spellcheck="false">
+          <div class="presets" id="inj-pre"><button type="button">O'Brien</button><button type="button">Nguyen</button><button type="button">x' OR '1'='1</button><button type="button">x'; DROP TABLE Applicants; --</button></div>
+        </div>
+        <div class="sqlout" id="inj-sql"></div>
+        <div class="row-ctl"><span class="pill" id="inj-res"></span><span class="stat" id="inj-why"></span></div>
+      </div>
+    </figure>
+<pre><code class="cs">// unsafe: the input becomes part of the SQL
+var sql = "SELECT Id FROM Applicants WHERE Surname = '" + surname + "'";
+
+// safe: the input travels separately, as a value
+using var cmd = new SqlCommand("SELECT Id FROM Applicants WHERE Surname = @Surname", conn);
+cmd.Parameters.Add("@Surname", SqlDbType.NVarChar, 50).Value = surname;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Stored procedures and dynamic SQL</h3>
+    <p>Call procedures with <code>CommandType.StoredProcedure</code> and typed parameters. A procedure is only safe if it doesn't build SQL from strings inside. When it really needs dynamic SQL, pass the values as <code>sp_executesql</code> parameters.</p>
+    <p class="why"><b>Why</b>Moving a concatenated query into a stored procedure doesn't fix injection, it only moves it. <code>sp_executesql</code> keeps values apart from the SQL text, the same way C# parameters do, and SQL Server can reuse the plan.</p>
+<pre><code class="cs">using var cmd = new SqlCommand("dbo.usp_GetApplicant", conn)
+{
+    CommandType = CommandType.StoredProcedure
+};
+cmd.Parameters.Add("@ApplicationId", SqlDbType.Int).Value = applicationId;</code></pre>
+<pre><code class="sql">-- inside a procedure: still unsafe
+EXEC ('SELECT * FROM dbo.Loans WHERE Status = ''' + @Status + '''');
+
+-- safe: the value is a parameter of the dynamic SQL
+EXEC sp_executesql
+    N'SELECT * FROM dbo.Loans WHERE Status = @s',
+    N'@s varchar(20)',
+    @s = @Status;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Match parameter types and sizes; avoid <code>AddWithValue</code></h3>
+    <p><code>AddWithValue</code> guesses the type from the C# value: every string becomes <code>nvarchar</code>, sized to that value's length. Use <code>Add</code> with the column's real type and size.</p>
+    <p class="why"><b>Why</b>If the column is <code>varchar</code> and the parameter is <code>nvarchar</code>, SQL Server has to convert the column value on every row before comparing, which can turn an index seek into a scan of the whole table. Sizes taken from each value's length also give a separate plan per length, filling the plan cache with near-duplicates.</p>
+<pre><code class="cs">cmd.Parameters.AddWithValue("@State", state);                        // nvarchar(3), guessed
+cmd.Parameters.Add("@State", SqlDbType.VarChar, 10).Value = state;   // matches the column</code></pre>
+    <figure class="viz" id="v-plan">
+      <div class="viz-bar"><span class="viz-label">Live model · plan cache after 6 surname searches</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="How the parameter is added"><button type="button" data-m="awv" aria-pressed="true">AddWithValue</button><button type="button" data-m="add" aria-pressed="false">Add(…, NVarChar, 50)</button></div>
+          <button class="btn" type="button" id="plan-run">Run searches</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="presets" id="plan-q"></div>
+        <div class="plans" id="plans"></div>
+        <div class="stat">Plans in cache <b id="plan-n">5</b></div>
+      </div>
+      <p class="cap">Each different parameter declaration is a different query text to SQL Server, so each one is compiled and cached separately.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Connections, bulk loads and permissions</h3>
+    <ul>
+      <li>Wrap connections in <code>using</code> so they go back to the pool.<span class="wy"><b>Why</b>A connection that's never disposed stays checked out. The pool holds 100 by default, and once it's empty, new requests wait and then time out.</span></li>
+      <li>Use <code>SqlBulkCopy</code> to insert thousands of rows.<span class="wy"><b>Why</b>One <code>INSERT</code> per row means one round trip per row. Bulk copy streams them all in one operation.</span></li>
+      <li>Set <code>CommandTimeout</code> on purpose (the default is 30 seconds).<span class="wy"><b>Why</b>Too short and a legitimate report fails; too long and a blocked query holds the request and its connection.</span></li>
+      <li>Give the app's login only the rights it needs, such as EXECUTE on its procedures, not <code>db_owner</code>.<span class="wy"><b>Why</b>If an injection bug slips through anyway, the damage is limited to what that login is allowed to do.</span></li>
+    </ul>
+  </article>
+</section>
+
 <!-- ============ PERF ============ -->
 <section class="sec" id="perf">
   <div class="sec-head">
@@ -600,7 +933,7 @@ BenchmarkRunner.Run&lt;ParseBench&gt;();   // dotnet run -c Release</code></pre>
       </div>
       <p class="cap">Amber marks where the expensive work happens. Generators move it to your build machine.</p>
     </figure>
-<pre><code class="cs">[GeneratedRegex(@"^\d{4}$")]
+<pre><code class="cs">[GeneratedRegex(@"^[0-9]{4}\z")]
 private static partial Regex Postcode();
 bool ok = Postcode().IsMatch(input);
 
@@ -728,6 +1061,82 @@ private static readonly Func&lt;AppDb, int, Task&lt;Loan?&gt;&gt; ById =
   </article>
 </section>
 
+<!-- ============ RESILIENCE ============ -->
+<section class="sec" id="resilience">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Resilience</h2>
+    <p>Third-party APIs and networks fail for a few seconds at a time. Resilience means getting through those blips without making the outage worse.</p>
+  </div>
+
+  <article class="tip">
+    <h3>The standard resilience handler <span class="ver">.NET 8</span></h3>
+    <p>The <code>Microsoft.Extensions.Http.Resilience</code> package adds a ready-made pipeline to any <code>HttpClient</code>: a rate limiter, a total timeout, retries with exponential backoff and jitter, a circuit breaker, and a timeout per attempt.</p>
+    <p class="why"><b>Why</b>Many network failures are brief, so a retry often fixes them. Without a deliberate setup you get <code>HttpClient</code>'s 100-second default timeout and no retries: a short blip becomes an error, and a hung provider holds every request for almost two minutes.</p>
+<pre><code class="cs">builder.Services.AddHttpClient&lt;ValuationClient&gt;(c =>
+        c.BaseAddress = new Uri("https://valuations.example.com/"))
+    .AddStandardResilienceHandler(o =>
+    {
+        o.Retry.MaxRetryAttempts = 2;
+        o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+        o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(20);
+    });</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Backoff with jitter</h3>
+    <p>Wait longer before each retry (exponential backoff), and add a random amount to each wait (jitter).</p>
+    <p class="why"><b>Why</b>If many clients fail at the same moment and all retry after exactly one second, the provider gets hit by all of them at once, again and again, just as it's trying to recover. Growing, random gaps spread the load out.</p>
+    <figure class="viz" id="v-retry">
+      <div class="viz-bar"><span class="viz-label">Live model · 6 clients fail together, then retry</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Retry delay"><button type="button" data-m="fixed" aria-pressed="true">Fixed 1 s</button><button type="button" data-m="jit" aria-pressed="false">Exponential + jitter</button></div>
+          <button class="btn ghost" type="button" id="retry-new">New random run</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="rt" id="rt"></div>
+        <div class="row-ctl"><span class="stat">Most retries landing in the same 250 ms <b id="rt-peak">6</b></span></div>
+      </div>
+      <p class="cap">Red: the first call that failed. Purple: retries. Simplified model: 3 retries, base delay 1 s doubling each time, ±50% random jitter. The real handler uses a smarter jitter formula, but the effect is the same.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Circuit breaker</h3>
+    <p>After enough failures the breaker <em>opens</em>: calls fail immediately without reaching the provider. After a short break it lets one trial call through (<em>half-open</em>). If that works, it closes again; if not, it stays open for another break.</p>
+    <p class="why"><b>Why</b>When a provider is down, every call waits for a timeout and then fails anyway. Failing fast keeps your app responsive and stops you adding load to a struggling service, and the trial call notices recovery without anyone stepping in.</p>
+    <figure class="viz" id="v-br">
+      <div class="viz-bar"><span class="viz-label">Live model · one call every 0.5 s</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Provider"><button type="button" data-m="up" aria-pressed="true">Provider up</button><button type="button" data-m="down" aria-pressed="false">Provider down</button></div>
+          <button class="btn" type="button" id="br-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="br-top"><span class="stat">Breaker</span><div class="br-states" id="br-states"><span class="pill good" data-s="closed">Closed</span><span class="pill bad" data-s="open">Open</span><span class="pill warn" data-s="half">Half-open</span></div></div>
+        <div class="br-log" id="br-log"></div>
+        <div class="legend-s"><span><i class="ok"></i>succeeded</span><span><i class="fail"></i>failed after waiting</span><span><i class="fast"></i>failed fast, no call made</span><span><i class="trial"></i>trial call</span></div>
+        <div class="row-ctl"><span class="stat">Calls that reached the provider <b id="br-calls">10</b></span><span class="stat">Failed fast <b id="br-fast">0</b></span></div>
+      </div>
+      <p class="cap">Switch the provider to down: the breaker opens after 3 failures in a row, waits 3 s, then sends one trial call. Switch it back up and the next trial closes it. Simplified: the standard handler opens on a failure ratio (by default 10% of at least 100 calls within 30 s) and breaks for 5 s.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Only retry what's safe to repeat</h3>
+    <p>GET requests are safe to retry. A POST that creates something, like ordering a valuation, may already have worked before the connection dropped, so retrying it can create a duplicate. Turn retries off for unsafe methods (<code>DisableForUnsafeHttpMethods</code> is in recent versions of the package), or send an idempotency key if the API supports one.</p>
+    <p class="why"><b>Why</b>A timeout doesn't tell you whether the provider received the request. Retrying a "create" can mean two valuation orders and two invoices.</p>
+<pre><code class="cs">.AddStandardResilienceHandler(o =>
+{
+    o.Retry.DisableForUnsafeHttpMethods();   // no retries for POST, PUT, PATCH, DELETE, CONNECT
+});
+
+// or, if the API supports it: the same key on every retry, so the provider ignores duplicates
+request.Headers.Add("Idempotency-Key", orderId.ToString());</code></pre>
+  </article>
+</section>
+
 <!-- ============ BUILD ============ -->
 <section class="sec" id="build">
   <div class="sec-head">
@@ -788,6 +1197,1326 @@ private static readonly Func&lt;AppDb, int, Task&lt;Loan?&gt;&gt; ById =
     <p>Compiles to native code ahead of time: fast startup, small memory use, no JIT. It needs code that avoids runtime reflection, which is another reason to use the source generators above. Good fit for CLIs, functions and small APIs.</p>
     <p class="why"><b>Why</b>The JIT compiles your code while the app starts, which costs time and memory. Compiling ahead of time removes that cost. It matters most when apps start often: serverless functions, CLI tools and containers that scale up under load.</p>
 <pre><code class="xml">&lt;PublishAot&gt;true&lt;/PublishAot&gt;</code></pre>
+  </article>
+</section>
+
+<!-- ============ EXCEPTIONS ============ -->
+<section class="sec" id="exceptions">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Exceptions</h2>
+    <p>How you throw, catch and rethrow decides what ends up in the log when something fails at 2 a.m. Good habits here turn a vague error into a stack trace that points at the broken line.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>throw;</code> keeps the stack trace, <code>throw ex;</code> loses it</h3>
+    <p>Inside a <code>catch</code> block, a bare <code>throw;</code> rethrows the same exception with its original stack trace. <code>throw ex;</code> throws it again as if it started on that line, so every frame below the catch is wiped. If you want to add context, wrap it: <code>throw new LoanLoadException("…", ex)</code> keeps the original as <code>InnerException</code>.</p>
+    <p class="why"><b>Why</b>The stack trace is how you find the line that failed. After <code>throw ex;</code> the log points at the service's catch block, and the repository line that really timed out is gone. You then spend hours guessing instead of reading the answer.</p>
+    <figure class="viz" id="v-ex-stack">
+      <div class="viz-bar"><span class="viz-label">Live model · what the log receives</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="How LoanService rethrows"><button type="button" data-m="re" aria-pressed="true">throw;</button><button type="button" data-m="ex" aria-pressed="false">throw ex;</button><button type="button" data-m="wrap" aria-pressed="false">throw new …(…, ex)</button><button type="button" data-m="eat" aria-pressed="false">return null;</button></div>
+          <button class="btn" type="button" id="ex-play">Throw</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="ex-frames" id="ex-frames"></div>
+        <div class="row-ctl"><span class="pill" id="ex-verdict"></span><span class="stat" id="ex-note"></span></div>
+        <div class="sqlout ex-trace" id="ex-trace" aria-live="polite"></div>
+      </div>
+      <p class="cap">The repository throws a SQL timeout. LoanService catches it and, except in the last option, logs a warning, then does whatever the toggle says. The box at the bottom is what the global handler logs. Green frames appear in the logged trace; dim frames are missing. Traces are trimmed and illustrative.</p>
+    </figure>
+<pre><code class="cs">try
+{
+    return _repo.Get(id);
+}
+catch (SqlException ex)
+{
+    _log.LogWarning(ex, "Loading loan {LoanId} failed", id);
+    throw;                                                     // original stack trace kept
+    // throw ex;                                               // trace now starts here
+    // throw new LoanLoadException($"Could not load loan {id}", ex);   // context + InnerException
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Catch what you can handle, and nothing else</h3>
+    <p>Only catch an exception when this code can do something useful about it: retry, use a fallback, or turn it into a clear result. Everything else should travel up to one global handler that logs it. Avoid <code>catch (Exception)</code> in business code, and never leave a catch block empty.</p>
+    <p class="why"><b>Why</b>An empty or broad catch hides the failure. The valuation is never ordered, the method returns as if it worked, and nobody finds out until a customer calls. <code>catch (Exception)</code> also catches <code>OperationCanceledException</code>, so a user cancelling a request gets logged as an error.</p>
+<pre><code class="cs">// bad: the failure disappears
+try { await _valuer.OrderAsync(order, ct); }
+catch (Exception) { }
+
+// better: handle the one case you understand, let the rest reach the global handler
+try
+{
+    await _valuer.OrderAsync(order, ct);
+}
+catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.ServiceUnavailable)
+{
+    order.MarkForRetry();
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Exception filters: <code>catch (X e) when (…)</code> <span class="ver">C# 6</span></h3>
+    <p>An exception filter is a <code>when</code> clause that adds a condition to a catch block. If the condition is false, the catch is skipped as if it wasn't there, and the exception keeps travelling up untouched. Use it to pick out one error code, such as SQL Server's deadlock error 1205, instead of catching everything and rethrowing the rest.</p>
+    <p class="why"><b>Why</b>Catch-and-rethrow for the cases you don't want still unwinds the stack to your catch block first, and a crash dump then shows your catch block, not the failing line. With a filter, the stack stays intact until a handler that really wants the exception is found.</p>
+<pre><code class="cs">catch (SqlException ex) when (ex.Number == 1205)               // deadlock victim: safe to retry
+{
+    await Task.Delay(200, ct);
+    return await SaveSettlementAsync(settlement, ct);
+}
+
+// a filter can also log without catching: LogAndKeepGoing returns false
+catch (Exception ex) when (LogAndKeepGoing(ex)) { }
+
+static bool LogAndKeepGoing(Exception ex)
+{
+    Log.Error(ex, "Settlement save failed");
+    return false;
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>One global handler: <code>IExceptionHandler</code> + ProblemDetails <span class="ver">.NET 8</span></h3>
+    <p>In ASP.NET Core, register a class that implements <code>IExceptionHandler</code>. The exception handler middleware calls it for any exception no one else caught. Log the exception there with its full details, and send the caller a short ProblemDetails response with the right status code. You can register several handlers; they run in order until one returns <code>true</code>. On .NET 8 and 9 the middleware also logs the exception itself, so logging in your handler writes it twice; .NET 10 skips the middleware's log when your handler returns <code>true</code>.</p>
+    <p class="why"><b>Why</b>One place means every error gets logged the same way, and no controller needs its own try/catch. Callers get a predictable JSON shape. Never put <code>ex.Message</code> or the stack trace in the response: it can reveal table names, server names or customer data to whoever made the request.</p>
+<pre><code class="cs">public sealed class GlobalExceptionHandler(
+    IProblemDetailsService problems,
+    ILogger&lt;GlobalExceptionHandler&gt; log) : IExceptionHandler
+{
+    public ValueTask&lt;bool&gt; TryHandleAsync(HttpContext http, Exception ex, CancellationToken ct)
+    {
+        log.LogError(ex, "Unhandled exception on {Path}", http.Request.Path);
+
+        http.Response.StatusCode = ex is LoanNotFoundException
+            ? StatusCodes.Status404NotFound
+            : StatusCodes.Status500InternalServerError;
+
+        return problems.TryWriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = http,
+            Exception = ex,
+            ProblemDetails = { Title = "The request could not be completed" }
+        });
+    }
+}
+
+// Program.cs
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler&lt;GlobalExceptionHandler&gt;();
+var app = builder.Build();
+app.UseExceptionHandler();</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Expected outcomes are results, not exceptions</h3>
+    <p>A loan application that fails validation is a normal, expected answer. Return a result type that says what happened, and keep exceptions for things that really shouldn't happen, like a lost database connection. The same goes for parsing: use <code>TryParse</code> when bad input is likely.</p>
+    <p class="why"><b>Why</b>Throwing costs far more than returning, because .NET captures a stack trace and searches for a handler. More importantly, an exception is a hidden jump: the reader can't see from the method signature that a rejection is one of the outcomes. A result type puts every outcome in the signature, and the caller has to deal with each one.</p>
+<pre><code class="cs">public abstract record SubmitResult
+{
+    public sealed record Submitted(int LoanId) : SubmitResult;
+    public sealed record Rejected(IReadOnlyList&lt;string&gt; Errors) : SubmitResult;
+}
+
+public SubmitResult Submit(LoanApplication application)
+{
+    var errors = _validator.Check(application);
+    if (errors.Count &gt; 0) return new SubmitResult.Rejected(errors);
+
+    return new SubmitResult.Submitted(_repo.Insert(application));
+}
+
+// controller
+return _service.Submit(application) switch
+{
+    SubmitResult.Submitted s =&gt; Created($"/loans/{s.LoanId}", null),
+    SubmitResult.Rejected r  =&gt; BadRequest(r.Errors),
+    _ =&gt; throw new UnreachableException()
+};</code></pre>
+  </article>
+</section>
+
+<!-- ============ MEMORY ============ -->
+<section class="sec" id="memory">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Memory &amp; GC</h2>
+    <p>.NET frees memory for you, but only for objects nothing points at any more. Knowing how the garbage collector works explains why some apps stay lean and others grow until the app pool recycles.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Generations: most objects die young</h3>
+    <p>New objects go into generation 0. When gen 0 fills up, the GC frees the dead objects there and moves the survivors to gen 1. Survivors of a gen 1 collection move to gen 2, which is collected far less often. Very large objects (85,000 bytes or more) skip this and go straight to the Large Object Heap, which is collected along with gen 2.</p>
+    <p class="why"><b>Why</b>In a web app, most objects live for one request: a DTO, a string, a list of rows. A gen 0 collection only looks at that small, recent area, so it's quick. Objects that live a bit too long, such as ones kept in a field for later, get promoted and are only cleaned up by the slower gen 2 collections, so memory climbs.</p>
+    <figure class="viz" id="v-gc-gens">
+      <div class="viz-bar"><span class="viz-label">Live model · requests allocate, the GC collects</span>
+        <div class="row-ctl">
+          <button class="btn" type="button" id="gc-req">Handle request</button>
+          <button class="btn ghost" type="button" id="gc-play">Play</button>
+          <button class="btn ghost" type="button" id="gc-reset">Reset</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="gc-gens" id="gc-gens"></div>
+        <div class="row-ctl gc-key"><span><i class="gc-o gc-t"></i>per request</span><span><i class="gc-o gc-m"></i>lives a few requests</span><span><i class="gc-o gc-c"></i>cached for good</span><span><i class="gc-o gc-dead"></i>dead, not yet collected</span></div>
+        <div class="row-ctl">
+          <span class="stat">Gen 0 GCs<b id="gc-n0">0</b></span><span class="stat">Gen 1 GCs<b id="gc-n1">0</b></span><span class="stat">Gen 2 GCs<b id="gc-n2">0</b></span><span class="stat">Objects freed<b id="gc-freed">0</b></span>
+        </div>
+        <div class="log" id="gc-log" aria-live="polite"></div>
+      </div>
+      <p class="cap">Each request allocates five objects, and every third request adds a sixth that is cached for good. Four die when the request ends; one lives for a few requests. Budgets are tiny and illustrative: gen 0 is collected when it holds more than 16 objects, every fourth gen 0 GC also collects gen 1, and gen 2 is collected when it passes 24.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3><code>using</code> for resources, the GC for memory</h3>
+    <p>The GC only frees memory. Connections, file handles, sockets and other unmanaged resources need to be released as soon as you're done, and that's what <code>IDisposable</code> and <code>using</code> are for. A finalizer (<code>~ClassName()</code>) is a last resort for when someone forgot to dispose; in modern code, wrap native handles in a <code>SafeHandle</code> and don't write finalizers yourself.</p>
+    <p class="why"><b>Why</b>The GC runs when memory is short, not when connections are short. An undisposed <code>SqlConnection</code> stays out of the pool until some later GC, and the pool can run dry long before that. Objects with finalizers also survive at least one extra collection, because the finalizer has to run first, so they live longer and cost more.</p>
+<pre><code class="cs">public async Task&lt;Loan?&gt; GetAsync(int id, CancellationToken ct)
+{
+    await using var conn = new SqlConnection(_connectionString);   // returned to the pool at the end
+    await conn.OpenAsync(ct);
+    await using var cmd = new SqlCommand("dbo.usp_GetLoan", conn) { CommandType = CommandType.StoredProcedure };
+    cmd.Parameters.Add("@LoanId", SqlDbType.Int).Value = id;
+    await using var reader = await cmd.ExecuteReaderAsync(ct);
+    return await reader.ReadAsync(ct) ? Map(reader) : null;
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>The event-handler leak</h3>
+    <p>When an object subscribes to an event, the publisher keeps a reference to it in the event's list of handlers. If the publisher lives for the whole app (a static, or a singleton such as a rate feed), every subscriber stays alive until it unsubscribes. Unsubscribe with <code>-=</code> in <code>Dispose</code>, or use a weak reference pattern when you can't control the subscriber's lifetime.</p>
+    <p class="why"><b>Why</b>Closing a form or finishing a page doesn't free it while the publisher still points at it. Each closed screen stays in memory, and its handler still runs on every event, doing work for a screen nobody can see. Memory grows with every open and close until the process restarts.</p>
+    <figure class="viz" id="v-gc-leak">
+      <div class="viz-bar"><span class="viz-label">Live model · a singleton RateFeed and the pages that listen to it</span>
+        <div class="seg" role="group" aria-label="Page Dispose"><button type="button" data-m="leak" aria-pressed="true">Dispose forgets -=</button><button type="button" data-m="ok" aria-pressed="false">Dispose unsubscribes</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl">
+          <button class="btn" type="button" id="gc-open">Open + close a page</button>
+          <button class="btn ghost" type="button" id="gc-run">Run GC</button>
+          <button class="btn ghost" type="button" id="gc-rate">Rates change</button>
+        </div>
+        <div class="box gc-pub" id="gc-pub"></div>
+        <div class="gc-pages" id="gc-pages"></div>
+        <div class="row-ctl"><span class="stat">Pages in memory<b id="gc-alive">0</b></span><span class="stat">Handlers run on last change<b id="gc-calls">0</b></span><span class="stat">Memory held<b id="gc-mb">0</b> MB</span></div>
+      </div>
+      <p class="cap">One page is open; the others have been closed. A closed page can only be collected once nothing points at it. The memory figure assumes 2 MB per page and is illustrative.</p>
+    </figure>
+<pre><code class="cs">public sealed class LoanSummaryPage : IDisposable
+{
+    private readonly RateFeed _feed;
+
+    public LoanSummaryPage(RateFeed feed)
+    {
+        _feed = feed;
+        _feed.RatesChanged += OnRatesChanged;     // the feed now holds a reference to this page
+    }
+
+    private void OnRatesChanged(object? sender, EventArgs e) =&gt; RecalculateRepayments();
+
+    public void Dispose() =&gt; _feed.RatesChanged -= OnRatesChanged;   // let the page be collected
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Static and unbounded caches are leaks too</h3>
+    <p>A <code>static Dictionary</code> used as a cache keeps every value it was ever given, because a static field lives as long as the app. Use <code>IMemoryCache</code> with an expiry and a size limit, so old entries are removed.</p>
+    <p class="why"><b>Why</b>Every key adds a little memory and none of it is ever freed. It looks fine in testing with ten loans and takes the server down in production with a million. The values also end up in gen 2, so even after you clear them the memory only comes back on a full collection.</p>
+<pre><code class="cs">// leaks: grows by one entry per loan, forever
+private static readonly Dictionary&lt;int, LoanSummary&gt; Cache = new();
+
+// bounded: a dedicated cache whose entries expire and which refuses to grow past its limit
+private static readonly MemoryCache Summaries = new(new MemoryCacheOptions { SizeLimit = 10_000 });
+
+var summary = await Summaries.GetOrCreateAsync(loanId, entry =&gt;
+{
+    entry.Size = 1;                                         // required once SizeLimit is set
+    entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+    return _repo.GetSummaryAsync(loanId, ct);
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>GC modes and other settings</h3>
+    <p>Most apps never need to change GC settings. A few facts help when you read a memory graph or a config file.</p>
+    <p class="why"><b>Why</b>The wrong mode for the job either wastes memory or adds pauses, and calling the GC by hand usually makes things slower.</p>
+    <ul>
+      <li>Workstation GC is the default for console and desktop apps. Server GC, the default for ASP.NET Core, uses several heaps with their own GC threads, up to one per CPU core. From .NET 9, a feature called DATAS (on by default with Server GC) starts with one heap and adds more only as load grows.<span class="wy"><b>Why</b>Server GC gets more work done per second on a busy server, but traditionally holds more memory, so many small apps on one box could run out of memory with it. DATAS keeps memory much closer to workstation GC when the app is quiet.</span></li>
+      <li>Switch with <code>&lt;ServerGarbageCollection&gt;</code> in the project file, not in code.<span class="wy"><b>Why</b>The mode is picked when the process starts, so it can't be changed while the app runs.</span></li>
+      <li>Don't call <code>GC.Collect()</code> in normal code.<span class="wy"><b>Why</b>It forces a full collection, which pauses the app, and it promotes the survivors to older generations, where they stay longer.</span></li>
+      <li>Watch memory with <code>dotnet-counters</code> before guessing.<span class="wy"><b>Why</b>It shows heap size per generation and GC counts live, so you can see whether memory keeps climbing or levels off.</span></li>
+    </ul>
+<pre><code class="xml">&lt;PropertyGroup&gt;
+  &lt;ServerGarbageCollection&gt;false&lt;/ServerGarbageCollection&gt;   &lt;!-- workstation GC --&gt;
+  &lt;ConcurrentGarbageCollection&gt;true&lt;/ConcurrentGarbageCollection&gt;
+&lt;/PropertyGroup&gt;</code></pre>
+  </article>
+</section>
+
+<!-- ============ TESTING ============ -->
+<section class="sec" id="testing">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Testing</h2>
+    <p>Good tests catch a wrong fee before a customer does. These tips cover xUnit basics, testing the whole API, testing against a real SQL Server, and what to fake.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>[Fact]</code> for one case, <code>[Theory]</code> for many</h3>
+    <p>A <code>[Fact]</code> is a test with no inputs: it checks one case. A <code>[Theory]</code> takes parameters, and each <code>[InlineData]</code> row runs as its own test with its own pass or fail. Use a theory for calculations, and add rows for the edges: the minimum, the cap, and a value that lands exactly on half a cent.</p>
+    <p class="why"><b>Why</b>Bugs live at the edges. A single happy-path fact passes for most broken implementations, so it gives false confidence. Each theory row costs one line, and the test runner shows exactly which input failed.</p>
+    <figure class="viz" id="v-ts-theory">
+      <div class="viz-bar"><span class="viz-label">Live model · establishment fee: 1.25%, min $50, max $1,500</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Implementation under test"><button type="button" data-m="ok" aria-pressed="true">Correct</button><button type="button" data-m="even" aria-pressed="false">Banker's rounding</button><button type="button" data-m="nomin" aria-pressed="false">No minimum</button><button type="button" data-m="nocap" aria-pressed="false">No cap</button></div>
+          <button class="btn" type="button" id="ts-run">Run tests</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="sqlout ts-impl" id="ts-impl"></div>
+        <div class="tbl"><table><thead><tr><th>Test case</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody id="ts-body"></tbody></table></div>
+        <div class="row-ctl"><span class="stat">Theory rows failed<b id="ts-fail">0</b> / 6</span><span class="stat">The single [Fact]<b id="ts-fact"></b></span></div>
+      </div>
+      <p class="cap">The fees are computed live with exact cent arithmetic. Pick a bug: exactly one theory row catches each one, and the single <code>[Fact]</code> for $10,000 passes every time.</p>
+    </figure>
+<pre><code class="cs">public class EstablishmentFeeTests
+{
+    [Fact]
+    public void Fee_for_10000_is_125() =&gt;
+        Assert.Equal(125.00m, Fees.Establishment(10_000m));
+
+    // decimal isn't allowed in attributes, so the values are passed as strings
+    [Theory]
+    [InlineData("1000.00",   "50.00")]     // below the minimum
+    [InlineData("4000.00",   "50.00")]     // exactly the minimum
+    [InlineData("10000.40",  "125.01")]    // 125.005: half a cent
+    [InlineData("200000.00", "1500.00")]   // above the cap
+    public void Fee_is_rounded_and_clamped(string amount, string expected)
+    {
+        var fee = Fees.Establishment(decimal.Parse(amount, CultureInfo.InvariantCulture));
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), fee);
+    }
+
+    // or keep real decimals with TheoryData + MemberData
+    public static TheoryData&lt;decimal, decimal&gt; FeeCases =&gt; new()
+    {
+        { 1_000.00m, 50.00m },
+        { 10_000.40m, 125.01m },
+    };
+
+    [Theory, MemberData(nameof(FeeCases))]
+    public void Fee_cases(decimal amount, decimal expected) =&gt;
+        Assert.Equal(expected, Fees.Establishment(amount));
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Arrange, act, assert, and names that read as a sentence</h3>
+    <p>Lay each test out in three blocks: arrange the inputs, act by calling the one thing being tested, then assert the outcome. Name the test after the behaviour it checks, such as <code>Submit_with_no_applicants_is_rejected</code>.</p>
+    <p class="why"><b>Why</b>When a test fails in the build, its name is often all you see. A name that states the rule tells you what broke without opening the file. Keeping one act per test means a failure points at one behaviour, not one of five.</p>
+<pre><code class="cs">[Fact]
+public void Submit_with_no_applicants_is_rejected()
+{
+    // arrange
+    var application = new LoanApplication { Amount = 450_000m, Applicants = [] };
+    var service = new SubmissionService(new LoanValidator(), new FakeLoanRepository());
+
+    // act
+    var result = service.Submit(application);
+
+    // assert
+    var rejected = Assert.IsType&lt;SubmitResult.Rejected&gt;(result);
+    Assert.Contains("At least one applicant is required", rejected.Errors);
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Integration tests with <code>WebApplicationFactory&lt;Program&gt;</code></h3>
+    <p>The <code>Microsoft.AspNetCore.Mvc.Testing</code> package starts your real API in memory, with its real routing, middleware, model binding and DI setup, and gives you an <code>HttpClient</code> to call it. You can swap single services, such as an outside HTTP client, with <code>ConfigureTestServices</code>. With top-level statements on .NET 9 and earlier, add <code>public partial class Program { }</code> to <code>Program.cs</code> so the test project can see the class (from .NET 10 a source generator does this for you).</p>
+    <p class="why"><b>Why</b>Unit tests can all pass while the endpoint is broken: a missing service registration, a wrong route, or JSON that doesn't bind. An integration test sends a real request through the whole pipeline, so those mistakes fail in the build, not after a deploy.</p>
+<pre><code class="cs">public class LoansApiTests(WebApplicationFactory&lt;Program&gt; factory)
+    : IClassFixture&lt;WebApplicationFactory&lt;Program&gt;&gt;
+{
+    [Fact]
+    public async Task Get_unknown_loan_returns_404()
+    {
+        var client = factory
+            .WithWebHostBuilder(b =&gt; b.ConfigureTestServices(s =&gt;
+                s.AddSingleton&lt;IValuerClient, FakeValuerClient&gt;()))
+            .CreateClient();
+
+        var response = await client.GetAsync("/loans/999999");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Test against real SQL Server with Testcontainers</h3>
+    <p>Testcontainers starts a throwaway SQL Server in Docker for the test run and gives you its connection string. Your migrations, stored procedures and queries then run against the same engine as production. Avoid the EF Core InMemory provider for database tests: it isn't a relational database.</p>
+    <p class="why"><b>Why</b>The InMemory provider runs LINQ as plain C#, so a query SQL Server can't translate still passes. It has no transactions, no raw SQL and no stored procedures, and its string comparisons are case-sensitive, while a typical SQL Server collation isn't. Tests go green, and the bug shows up on the real server.</p>
+<pre><code class="cs">// xUnit v2: one container shared by every test in the class
+public sealed class SqlServerFixture : IAsyncLifetime
+{
+    public MsSqlContainer Db { get; } = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
+        .Build();
+
+    public Task InitializeAsync() =&gt; Db.StartAsync();
+    public Task DisposeAsync() =&gt; Db.DisposeAsync().AsTask();
+}
+
+public class LoanRepositoryTests(SqlServerFixture sql) : IClassFixture&lt;SqlServerFixture&gt;
+{
+    [Fact]
+    public async Task Search_is_case_insensitive()
+    {
+        var options = new DbContextOptionsBuilder&lt;LendingDb&gt;()
+            .UseSqlServer(sql.Db.GetConnectionString())
+            .Options;
+        await using var db = new LendingDb(options);
+        await db.Database.MigrateAsync();
+        // ...
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Mock the boundaries, not your own code</h3>
+    <p>Fake the things your code doesn't own and can't control in a test: outside HTTP services, the clock, email, random numbers. Use real objects for your own classes, and a real database for data access.</p>
+    <p class="why"><b>Why</b>A mock of your own class only checks that the code calls the methods you expected, so the test breaks on every refactor and still passes when the logic is wrong. Faking the clock and outside services is what makes tests repeatable: no flaky failures at midnight or when a supplier's sandbox is down.</p>
+    <ul>
+      <li>Inject <code>TimeProvider</code> instead of calling <code>DateTime.UtcNow</code>; use <code>FakeTimeProvider</code> in tests. <span class="ver">.NET 8</span><span class="wy"><b>Why</b>You can then test that an offer expires after 30 days in milliseconds by moving the fake clock forward, instead of the test depending on today's date.</span></li>
+      <li>Fake outside HTTP calls with a stub <code>HttpMessageHandler</code> or a fake client class.<span class="wy"><b>Why</b>Tests then don't need the network or the supplier's test system, and you can simulate their errors and timeouts on demand.</span></li>
+      <li>Don't mock <code>DbContext</code> or <code>DbSet</code>.<span class="wy"><b>Why</b>A mocked <code>DbSet</code> answers LINQ in memory, so it hides the same translation and SQL problems as the InMemory provider.</span></li>
+      <li>Don't mock the class you're testing, or simple data classes.<span class="wy"><b>Why</b>Then the test checks the mock's behaviour, not your code's.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class OfferService(TimeProvider clock)
+{
+    public bool IsExpired(Offer offer) =&gt; clock.GetUtcNow() &gt; offer.ExpiresAt;
+}
+
+// Program.cs
+builder.Services.AddSingleton(TimeProvider.System);
+
+// test (Microsoft.Extensions.TimeProvider.Testing)
+var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 1, 9, 0, 0, TimeSpan.Zero));
+var offer = new Offer { ExpiresAt = clock.GetUtcNow().AddDays(30) };
+var service = new OfferService(clock);
+
+clock.Advance(TimeSpan.FromDays(31));
+
+Assert.True(service.IsExpired(offer));</code></pre>
+  </article>
+</section>
+
+<!-- ============ MIDDLEWARE ============ -->
+<section class="sec" id="middleware">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Middleware pipeline</h2>
+    <p>Every request passes through a chain of middleware on its way to your endpoint, and back out again. The order of that chain decides who is signed in, which errors are caught and which responses a browser is allowed to read.</p>
+  </div>
+
+  <article class="tip">
+    <h3>The pipeline is a set of nested layers</h3>
+    <p>Each middleware receives the <code>HttpContext</code> and a <code>next</code> delegate. Code before <code>await next(context)</code> runs on the way in. Code after it runs on the way out, once every later layer has finished. A middleware that doesn't call <code>next</code> short-circuits the pipeline: it writes the response itself, and the layers after it never run.</p>
+    <p class="why"><b>Why</b>Each layer wraps all the layers after it, so it can only see and handle what happens inside it. A timer placed first measures the whole request; placed last, it measures almost nothing. Short-circuiting saves work: a static file served early never touches token validation or the database.</p>
+<pre><code class="cs">app.Use(async (context, next) =>
+{
+    var start = Stopwatch.GetTimestamp();                          // on the way in
+    await next(context);                                           // every later layer runs here
+    var ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;    // on the way out
+    app.Logger.LogInformation("{Path} took {Ms} ms", context.Request.Path, ms);
+});
+
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/ping"))
+    {
+        await context.Response.WriteAsync("pong");   // short-circuit: next is never called
+        return;
+    }
+    await next(context);
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Order matters: follow the documented order</h3>
+    <p>Microsoft Learn gives a recommended order. For an API it comes down to the list below. The rules that bite most often: the exception handler goes first, routing comes before authorization, CORS comes before authentication, and authentication comes before authorization. With <code>AddProblemDetails</code>, the exception handler turns any unhandled exception into a problem details JSON response.</p>
+    <p class="why"><b>Why</b>Each layer can only use what earlier layers have set up. Authorization checks the user that authentication sets, so the wrong way round every signed-in broker looks anonymous and gets 401. The exception handler only catches errors from layers inside it. CORS adds its headers to responses made by layers after it, so if authorization rejects a request first, the browser hides the 401 and shows a CORS error instead.</p>
+    <figure class="viz" id="v-mw-order">
+      <div class="viz-bar"><span class="viz-label">Live model · reorder the pipeline, then send a request</span>
+        <div class="seg" role="group" aria-label="Request to send"><button type="button" data-m="ok" aria-pressed="true">Valid token</button><button type="button" data-m="expired" aria-pressed="false">Expired token</button><button type="button" data-m="dbdown" aria-pressed="false">Audit DB down</button><button type="button" data-m="file" aria-pressed="false">Static image</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl">
+          <button class="btn" type="button" id="mw-send">Send request</button>
+          <div class="presets" id="mw-pre"><button type="button" data-p="good">Recommended order</button><button type="button" data-p="authz">Authorization before authentication</button><button type="button" data-p="exc">Exception handler last</button><button type="button" data-p="cors">CORS after authorization</button></div>
+        </div>
+        <div class="stat" id="mw-req"></div>
+        <ol class="mw-list" id="mw-list" aria-label="Middleware in pipeline order"></ol>
+        <div class="mw-res" aria-live="polite">
+          <div class="row-ctl"><span class="pill" id="mw-status"></span><span class="pill" id="mw-verdict"></span></div>
+          <p id="mw-why"></p>
+        </div>
+      </div>
+      <p class="cap">Each row runs inside the rows above it. Use the arrows or a preset to change the order, then switch between requests: a wrong order often works for most requests and breaks only one. The app runs as Production, and the audit middleware is the custom one from the next tip.</p>
+    </figure>
+<pre><code class="cs">builder.Services.AddProblemDetails();     // lets UseExceptionHandler() write a JSON error body
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins("https://broker.example.com").AllowAnyHeader().AllowAnyMethod()));
+
+var app = builder.Build();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler();            // first: catches what every later layer throws
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseStaticFiles();                     // serves wwwroot files and short-circuits
+app.UseRouting();                         // picks the endpoint, so later layers can read its metadata
+app.UseCors();                            // before auth, so a 401 still carries CORS headers
+app.UseAuthentication();                  // who are you? sets HttpContext.User
+app.UseAuthorization();                   // are you allowed? reads HttpContext.User
+app.UseMiddleware&lt;LoanAuditMiddleware&gt;();
+
+app.MapControllers();
+app.Run();</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Writing your own middleware</h3>
+    <p>A middleware class takes a <code>RequestDelegate</code> in its constructor and has a public <code>InvokeAsync(HttpContext)</code> method that returns a <code>Task</code>. Register it with <code>app.UseMiddleware&lt;T&gt;()</code> at the point in the pipeline where it belongs. Scoped services, such as a <code>DbContext</code>, go in as extra parameters of <code>InvokeAsync</code>, not the constructor.</p>
+    <p class="why"><b>Why</b>The middleware object is created once, when the app starts, and then serves every request. A scoped service taken in the constructor would be a single instance shared by all requests: the captive dependency from the DI tip, with one DbContext used by many threads at once. Parameters of <code>InvokeAsync</code> are resolved again for each request.</p>
+    <ul>
+      <li>Set response headers before calling <code>next</code>.<span class="wy"><b>Why</b>Once the endpoint starts writing the body, the headers have already been sent. Changing them afterwards throws an exception.</span></li>
+      <li>Keep it cheap, and await anything slow.<span class="wy"><b>Why</b>It runs for every request that reaches it, including health checks. A slow or blocking call here slows every one of them.</span></li>
+      <li>Place it after <code>UseAuthentication</code> if it needs the user.<span class="wy"><b>Why</b>Before that point <code>HttpContext.User</code> is still empty, so the audit row would say anonymous.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class LoanAuditMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context, IAuditWriter audit)   // resolved per request
+    {
+        if (context.Request.Path.StartsWithSegments("/api/loans"))
+        {
+            var user = context.User.Identity?.Name ?? "anonymous";
+            await audit.WriteAsync(user, context.Request.Path, context.RequestAborted);
+        }
+
+        context.Response.Headers["X-Correlation-Id"] = context.TraceIdentifier;  // before next: still writable
+        await next(context);
+    }
+}
+
+app.UseMiddleware&lt;LoanAuditMiddleware&gt;();   // after UseAuthorization, so the user is known</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Endpoint filters or middleware? <span class="ver">.NET 7</span></h3>
+    <p>Minimal API endpoint filters wrap one endpoint or a group of endpoints. They run after routing and model binding, and they can read the handler's arguments. Use middleware for things every request needs, such as error handling, HTTPS and authentication. Use a filter for rules about one endpoint's input, such as checking a loan application before it is saved.</p>
+    <p class="why"><b>Why</b>Middleware runs for every request that reaches it and only sees the raw HTTP request, so it would have to read and parse the body itself. A filter runs only where you attach it and gets the object that model binding already built, so checking <code>LoanAmount</code> takes one line.</p>
+<pre><code class="cs">app.MapPost("/api/applications", (LoanApplicationDto dto, IApplicationService svc) => svc.SubmitAsync(dto))
+   .AddEndpointFilter(async (ctx, next) =>
+   {
+       var dto = ctx.GetArgument&lt;LoanApplicationDto&gt;(0);
+       if (dto.LoanAmount &lt;= 0)
+           return Results.ValidationProblem(new Dictionary&lt;string, string[]&gt;
+           {
+               ["LoanAmount"] = ["Loan amount must be more than zero."]
+           });
+       return await next(ctx);
+   });</code></pre>
+  </article>
+</section>
+
+<!-- ============ CACHING ============ -->
+<section class="sec" id="caching">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Caching</h2>
+    <p>A cache keeps a copy of data so the next request doesn't go back to SQL Server. Done well, it removes most of the database load. Done badly, it shows stale balances, or floods the database the moment a popular entry expires.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>IMemoryCache</code>: expiry and size limits</h3>
+    <p><code>GetOrCreateAsync</code> returns the cached value, or runs your factory and stores the result. Give every entry an expiry. Absolute expiration removes the entry at a fixed time after it was added. Sliding expiration removes it only after it has gone unused for that long, so on its own a popular entry never expires; set both. The cache lives in one server process, so each IIS server or App Service instance keeps its own copy.</p>
+    <p class="why"><b>Why</b>Without an expiry, an entry stays until the app restarts, so a changed fee table is never picked up. Without a size limit, the cache keeps growing until the process runs short of memory, because ASP.NET Core does not trim it for you.</p>
+<pre><code class="cs">public sealed class ProductCatalog(IMemoryCache cache, IProductRepository repo)
+{
+    public Task&lt;IReadOnlyList&lt;LoanProduct&gt;?&gt; GetProductsAsync(CancellationToken ct) =>
+        cache.GetOrCreateAsync("loan-products", entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);   // hard upper limit
+            entry.SlidingExpiration = TimeSpan.FromMinutes(10);              // drop early if unused
+            return repo.GetActiveProductsAsync(ct);
+        });
+}</code></pre>
+    <ul>
+      <li>Put a size limit on your own <code>MemoryCache</code> instance, not the shared <code>IMemoryCache</code>.<span class="wy"><b>Why</b><code>SizeLimit</code> has no units, and once it is set every entry must declare a <code>Size</code>; adding one without a size throws. Framework code also adds entries to the shared cache without a size, and those calls would start failing.</span></li>
+      <li>Cache objects that nobody changes after reading them.<span class="wy"><b>Why</b>The cache hands the same object to every caller. If one request edits it, every later request sees the edit.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class LoanCache
+{
+    public MemoryCache Cache { get; } = new(new MemoryCacheOptions { SizeLimit = 1_000 });
+}
+builder.Services.AddSingleton&lt;LoanCache&gt;();
+
+loanCache.Cache.Set("postcodes", postcodes, new MemoryCacheEntryOptions
+{
+    Size = 1,                                               // units are yours: here, one per entry
+    AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(6)
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Cache stampede: many misses at once</h3>
+    <p>When a popular entry expires, every request that arrives before the new value is stored sees a miss. <code>IMemoryCache.GetOrCreateAsync</code> is not atomic: each of those requests runs the factory. Fifty requests in flight can mean fifty identical queries: a cache stampede.</p>
+    <p class="why"><b>Why</b>You cached the query because it is slow or expensive. Fifty copies of it at the same moment compete for the same database, so each one runs slower, requests queue behind them and some time out. A busy page can fall over exactly when its cache refreshes.</p>
+    <figure class="viz" id="v-ca-stampede">
+      <div class="viz-bar"><span class="viz-label">Live model · 50 requests hit an expired key</span>
+        <div class="seg" role="group" aria-label="Cache"><button type="button" data-m="naive" aria-pressed="true">IMemoryCache</button><button type="button" data-m="hybrid" aria-pressed="false">HybridCache</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl"><button class="btn" type="button" id="ca-run">Expire key, send 50 requests</button></div>
+        <div class="ca-wrap">
+          <div class="ca-grid" id="ca-grid" aria-hidden="true"></div>
+          <div class="ca-db">
+            <div class="stat">Database calls <b id="ca-calls">50</b></div>
+            <div class="stat">Slowest response <b id="ca-slow">2.2 s</b></div>
+            <div class="ca-lbl">Queries running at once</div>
+            <div class="wire-bar"><i id="ca-load" style="width:100%"></i></div>
+          </div>
+        </div>
+        <div class="ca-legend"><span><i class="ca-k q"></i>running the query</span><span><i class="ca-k w"></i>waiting for the shared call</span><span><i class="ca-k d"></i>answered</span></div>
+        <p class="ca-sum" id="ca-sum" aria-live="polite"></p>
+      </div>
+      <p class="cap">Illustrative timings: one query alone takes 200 ms, and each query running at the same time adds 40 ms to all of them. The shape matters, not the exact numbers.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3><code>HybridCache</code>: stampede protection and two levels <span class="ver">.NET 9</span></h3>
+    <p><code>HybridCache</code> ships in the <code>Microsoft.Extensions.Caching.Hybrid</code> package, which also runs on .NET 8. For each key, only one caller runs the factory and the others wait for its result. It keeps a fast copy in each server's memory (L1). If you register an <code>IDistributedCache</code> such as Redis, it also keeps a shared copy there (L2). You can remove entries by key or by tag.</p>
+    <p class="why"><b>Why</b>One database call per key, instead of one per request, keeps a refresh cheap. The shared L2 means a newly started server, or an app pool that just recycled, fills its memory from Redis instead of from SQL Server. The one-caller rule applies per server, so four servers can still make four calls for the same key, which is fine.</p>
+<pre><code class="cs">builder.Services.AddStackExchangeRedisCache(o =>
+    o.Configuration = builder.Configuration.GetConnectionString("Redis"));    // optional L2
+builder.Services.AddHybridCache(o => o.DefaultEntryOptions = new HybridCacheEntryOptions
+{
+    Expiration = TimeSpan.FromMinutes(30),           // overall lifetime, including L2
+    LocalCacheExpiration = TimeSpan.FromMinutes(5)   // L1 copy on each server
+});
+
+public sealed class RateCard(HybridCache cache, IRateRepository repo)
+{
+    public ValueTask&lt;RateSheet&gt; GetAsync(string productCode, CancellationToken ct) =>
+        cache.GetOrCreateAsync(
+            $"rates:{productCode}",
+            async token => await repo.GetRateSheetAsync(productCode, token),
+            tags: ["rates"],
+            cancellationToken: ct);
+
+    public ValueTask RatesPublishedAsync(CancellationToken ct) =>
+        cache.RemoveByTagAsync("rates", ct);
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Output caching for whole responses <span class="ver">.NET 7</span></h3>
+    <p>Output caching stores the finished HTTP response and replays it, so the endpoint, its queries and the JSON serialisation are all skipped. Register <code>AddOutputCache</code>, call <code>UseOutputCache</code> after CORS, authentication and authorization, then opt endpoints in with <code>CacheOutput</code>. By default it only caches 200 responses to GET and HEAD, skips authenticated requests and responses that set cookies, and keeps entries for 60 seconds. Only one request at a time builds a missing entry, so it also protects against stampedes.</p>
+    <p class="why"><b>Why</b>Replaying a stored response is the cheapest answer a server can give. The rule about authenticated requests is deliberate: a response built for one broker must never be replayed to another. That makes output caching a good fit for public reference data endpoints and a poor one for anything user-specific.</p>
+<pre><code class="cs">builder.Services.AddOutputCache(o =>
+    o.AddPolicy("Reference", p => p.Expire(TimeSpan.FromMinutes(10)).Tag("reference")));
+
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseOutputCache();          // after CORS and auth
+
+app.MapGet("/api/reference/states", (IReferenceData data) => data.GetStatesAsync())
+   .CacheOutput("Reference");
+
+app.MapPost("/api/admin/reference/refresh", (IOutputCacheStore store, CancellationToken ct) =>
+    store.EvictByTagAsync("reference", ct))
+   .RequireAuthorization("Admin");</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>What is safe to cache, and when to remove it</h3>
+    <p>Cache data that changes rarely and is read often. Every cached value can be out of date for up to its expiry time, so choose the expiry by asking how stale it may be. When your own code changes the data, remove the entry at the same moment instead of waiting for it to expire.</p>
+    <p class="why"><b>Why</b>A cache trades freshness for speed. A states list that is an hour old is harmless. A loan balance that is an hour old can show a customer money they have already paid, or let a settlement go ahead on old figures.</p>
+    <ul>
+      <li>Reference data, such as states, loan products, fee tables and document types: cache for minutes or hours.<span class="wy"><b>Why</b>It changes a few times a year, and almost every page reads it.</span></li>
+      <li>Interest rates: cache with a short expiry, and remove the entry when new rates are published.<span class="wy"><b>Why</b>Rates change when your own process publishes them, so you know exactly when to clear the old ones.</span></li>
+      <li>A loan's live balance, arrears, settlement status or approval decision: don't cache.<span class="wy"><b>Why</b>These change with every payment or decision. An old value here is a wrong answer, and a customer or a settlement officer acts on it.</span></li>
+      <li>With more than one server, keep the in-memory expiry short for data that changes.<span class="wy"><b>Why</b>Removing an entry clears this server's copy and the shared L2, but the other servers keep their own in-memory copy until it expires.</span></li>
+    </ul>
+  </article>
+</section>
+
+<!-- ============ CONFIG ============ -->
+<section class="sec" id="config">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Configuration layers</h2>
+    <p>An ASP.NET Core app reads its settings from several sources stacked on top of each other. Knowing the order explains why a value you changed has no effect, and how to keep passwords out of source control.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Default sources, and the last one wins</h3>
+    <p><code>WebApplication.CreateBuilder</code> reads these sources in order: <code>appsettings.json</code>, <code>appsettings.{Environment}.json</code>, user secrets (only in Development), environment variables, then command-line arguments. When the same key appears in more than one source, the source read last wins. Keys are flattened with a colon, so <code>RateService:TimeoutSeconds</code> means <code>TimeoutSeconds</code> inside the <code>RateService</code> section.</p>
+    <p class="why"><b>Why</b>This explains the classic puzzle of editing appsettings.json and seeing no change. Something read later, often an environment variable set in App Service, holds the same key and overrides the file.</p>
+    <figure class="viz" id="v-cf-layers">
+      <div class="viz-bar"><span class="viz-label">Live model · configuration layers, last one wins</span>
+        <div class="seg" role="group" aria-label="ASPNETCORE_ENVIRONMENT"><button type="button" data-m="Development" aria-pressed="true">Development</button><button type="button" data-m="Production" aria-pressed="false">Production</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="cf-stack" id="cf-stack"></div>
+        <div class="tbl"><table><thead><tr><th>Key</th><th>Final value</th><th>From</th></tr></thead><tbody id="cf-body"></tbody></table></div>
+      </div>
+      <p class="cap">Click a layer to switch it off. Green entries win; struck-through ones are overridden by a layer read later. Switch to Production and user secrets stop loading. Values are illustrative.</p>
+    </figure>
+<pre><code class="cs">int timeout = builder.Configuration.GetValue&lt;int&gt;("RateService:TimeoutSeconds");
+
+// Development only: lists every key, its value and the source it came from (secrets included)
+if (builder.Environment.IsDevelopment())
+    Console.WriteLine(builder.Configuration.GetDebugView());</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Environment variables: <code>__</code> for nesting</h3>
+    <p>A colon doesn't work in environment variable names on every platform, so use a double underscore instead. <code>RateService__TimeoutSeconds</code> becomes the key <code>RateService:TimeoutSeconds</code>. Array items use the index as a level, as in <code>Notifications__Recipients__0</code>. App Service application settings reach the app as environment variables, so the same rule applies there.</p>
+    <p class="why"><b>Why</b>A name with a single underscore or a dot is simply a different key. Nothing fails: the app quietly keeps the value from appsettings.json, and the override you set looks ignored.</p>
+<pre><code># PowerShell, for a local test run
+$env:RateService__TimeoutSeconds = "30"
+$env:Notifications__Recipients__0 = "credit@example.com"
+dotnet run</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Which environment is this? <code>ASPNETCORE_ENVIRONMENT</code></h3>
+    <p>The environment name comes from <code>ASPNETCORE_ENVIRONMENT</code>. If <code>DOTNET_ENVIRONMENT</code> is also set, it wins for <code>WebApplication.CreateBuilder</code>, so for web apps set only <code>ASPNETCORE_ENVIRONMENT</code>. If neither is set, the environment is <code>Production</code>. The name decides which <code>appsettings.{Environment}.json</code> file loads and whether user secrets load. Locally it is set in <code>launchSettings.json</code>; on IIS, in <code>web.config</code>; on App Service, as an application setting.</p>
+    <p class="why"><b>Why</b>Forget to set it on the UAT server and UAT runs as Production, with the production settings file. Set it to Development on a live server and the developer exception page shows stack traces and source paths to anyone who triggers an error.</p>
+<pre><code class="xml">&lt;aspNetCore processPath="dotnet" arguments=".\Los.Api.dll" hostingModel="inprocess"&gt;
+  &lt;environmentVariables&gt;
+    &lt;environmentVariable name="ASPNETCORE_ENVIRONMENT" value="Staging" /&gt;
+  &lt;/environmentVariables&gt;
+&lt;/aspNetCore&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Reload on change and <code>IOptionsMonitor</code></h3>
+    <p>The default JSON files load with <code>reloadOnChange: true</code>, so saving <code>appsettings.json</code> on the server updates <code>IConfiguration</code> straight away. Whether your code sees the new value depends on how it reads it: <code>IOptions&lt;T&gt;</code> is read once, <code>IOptionsSnapshot&lt;T&gt;</code> once per request, and <code>IOptionsMonitor&lt;T&gt;</code> always has the latest value and can tell you when it changes. Binding and validation are covered in the <a href="#tip-plumbing-options-pattern">Options pattern</a> tip.</p>
+    <p class="why"><b>Why</b>You can raise a log level or turn off a feature on a live server without a restart, which would drop requests in progress. But a service that took <code>IOptions&lt;T&gt;</code> keeps the old value until the next restart, so the change looks like it did nothing. Environment variables and command-line arguments are only read at startup.</p>
+<pre><code class="cs">public sealed class ServiceabilityCalculator(IOptionsMonitor&lt;ServiceabilityOptions&gt; options)
+{
+    public decimal BufferRate => options.CurrentValue.AssessmentBufferRate;   // latest value on every call
+}
+
+monitor.OnChange(o => log.LogInformation("Buffer rate changed to {Rate}", o.AssessmentBufferRate));</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Keep secrets out of <code>appsettings.json</code></h3>
+    <p>Passwords, API keys and signing keys don't belong in a file that is committed to source control and copied into every deploy package. Locally, use user secrets: a JSON file in your user profile, outside the project folder, loaded only in Development. In Azure, read them from Key Vault with the app's managed identity, or set them as App Service settings. Better still, connect to Azure SQL with a managed identity, so there is no database password at all.</p>
+    <p class="why"><b>Why</b>Anything in appsettings.json can be read by everyone with access to the repository, the build output or the server folder, and it stays in source control history after you delete it. A leaked password then needs a code change and a redeploy. Key Vault keeps one copy, controls who can read it and can log each read.</p>
+    <ul>
+      <li>User secrets are not encrypted.<span class="wy"><b>Why</b>They are only kept out of the repository. Anyone who can read your user profile can read them, so use development keys there, never production ones.</span></li>
+      <li>Add Key Vault after the default sources.<span class="wy"><b>Why</b>It is then read last, so a secret in Key Vault wins over a placeholder left in appsettings.json.</span></li>
+    </ul>
+<pre><code>dotnet user-secrets init
+dotnet user-secrets set "Valuation:ApiKey" "dev-only-key"
+dotnet user-secrets list</code></pre>
+<pre><code class="cs">// packages: Azure.Extensions.AspNetCore.Configuration.Secrets, Azure.Identity
+if (builder.Environment.IsProduction())
+{
+    builder.Configuration.AddAzureKeyVault(
+        new Uri("https://los-prod-kv.vault.azure.net/"),
+        new DefaultAzureCredential());        // the app's managed identity when running in Azure
+}
+// a secret named Valuation--ApiKey becomes the key Valuation:ApiKey</code></pre>
+  </article>
+</section>
+
+<!-- ============ OBSERVABILITY ============ -->
+<section class="sec" id="observability">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Observability</h2>
+    <p>Logs, metrics, traces and health checks tell you what a running API is doing without attaching a debugger. When a loan submission is slow in production, they decide whether you find the cause in minutes or spend a day guessing.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Three signals, and log scopes that link them</h3>
+    <p>Logs, metrics and traces each answer a different question, so pick the signal by the question. In .NET all three are built in: <code>ILogger</code> for logs, <code>Meter</code> for metrics, and <code>ActivitySource</code> with <code>Activity</code> for traces. A log scope (<code>BeginScope</code>) attaches the same fields, such as a loan id or a correlation id, to every log line written inside it.</p>
+    <p class="why"><b>Why</b>Each signal is cheap at its own job and poor at the others. Counting failures by searching log text is slow and misses lines that were filtered out. A single log line can't tell you which of five calls made a request slow. Without a shared id on every line, the logs from one request are mixed in with thousands of others and you can't pull them back out.</p>
+    <div class="tbl"><table>
+      <tr><th>Signal</th><th>.NET API</th><th>Question it answers</th><th>Lending example</th></tr>
+      <tr><td>Logs</td><td><code>ILogger</code></td><td>What happened in this one request, and why?</td><td>Valuation for loan 1042 rejected: address not found</td></tr>
+      <tr><td>Metrics</td><td><code>Meter</code></td><td>How many, how often, how fast, across all requests?</td><td>Valuation calls per minute, and how long the slowest 5% take</td></tr>
+      <tr><td>Traces</td><td><code>ActivitySource</code></td><td>Where did the time go in this request, across services?</td><td>Submit took 2.6 s, and 2.4 s of it was the valuation call</td></tr>
+    </table></div>
+    <p>Scopes stack and flow through <code>await</code>, so code you call inherits them. When OpenTelemetry logging is on, each log record also carries the trace id and span id of the current <code>Activity</code>, so the trace id works as a correlation id: you can jump from a slow trace straight to its log lines. If a caller, such as a broker platform, sends its own correlation id header, put it in a scope at the edge so it is searchable too. A provider only writes scope values when scopes are switched on for it.</p>
+<pre><code class="cs">public async Task SubmitAsync(Loan loan, CancellationToken ct)
+{
+    using var scope = log.BeginScope(new Dictionary&lt;string, object?&gt;
+    {
+        ["LoanId"] = loan.Id,
+        ["BrokerId"] = loan.BrokerId
+    });
+
+    log.LogInformation("Submitting loan");      // carries LoanId and BrokerId
+    await valuations.RequestAsync(loan, ct);    // logs written in here carry them too
+    log.LogInformation("Loan submitted");
+}
+
+// middleware: tag every log line in the request with the caller's id, or the trace id
+app.Use(async (ctx, next) =>
+{
+    var log = ctx.RequestServices.GetRequiredService&lt;ILogger&lt;Program&gt;&gt;();
+    string? callerId = ctx.Request.Headers["X-Correlation-ID"];
+    using (log.BeginScope(new Dictionary&lt;string, object?&gt;
+    {
+        ["CorrelationId"] = callerId ?? Activity.Current?.TraceId.ToString()
+    }))
+    {
+        await next(ctx);
+    }
+});
+
+// earlier in Program.cs, before builder.Build(): scopes are only written when the provider includes them
+builder.Logging.AddSimpleConsole(o =&gt; o.IncludeScopes = true);
+builder.Logging.AddOpenTelemetry(o =&gt; o.IncludeScopes = true);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Distributed tracing with <code>Activity</code> and OpenTelemetry</h3>
+    <p>With distributed tracing, a trace follows one request through every piece of work it does. Each piece is a span: the incoming request, each SQL command, each outgoing HTTP call. In .NET a span is an <code>Activity</code>, started from an <code>ActivitySource</code>. The OpenTelemetry SDK listens to those sources and exports the spans. Instrumentation packages create spans for ASP.NET Core requests, <code>HttpClient</code> calls and SqlClient commands, and you add your own around steps that are neither, such as a credit check.</p>
+    <p class="why"><b>Why</b>From the outside, a slow request is one number. A trace splits that number into its parts, so you can see whether the time went on the valuation provider, a query, or your own code, instead of guessing and tuning the wrong thing. It also shows patterns no single log line can, such as the same query running 30 times in one request.</p>
+    <figure class="viz" id="v-ob-trace">
+      <div class="viz-bar"><span class="viz-label">Live model · trace of one loan submission</span>
+        <div class="seg" role="group" aria-label="Scenario"><button type="button" data-m="ok" aria-pressed="true">Healthy</button><button type="button" data-m="slow" aria-pressed="false">Slow valuation provider</button><button type="button" data-m="n1" aria-pressed="false">N+1 queries</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl"><span class="stat">Request took <b id="ob-total">0 ms</b></span><span class="stat">Spans <b id="ob-spans">0</b></span><span class="pill" id="ob-verdict"></span></div>
+        <div class="ob-scroll"><div class="ob-wf" id="ob-wf"></div></div>
+        <div class="ob-legend"><span><i class="ob-k-server"></i>incoming request</span><span><i class="ob-k-sql"></i>SQL</span><span><i class="ob-k-http"></i>outgoing HTTP</span><span><i class="ob-k-int"></i>custom span</span></div>
+        <div class="sqlout" id="ob-detail" aria-live="polite"></div>
+      </div>
+      <p class="cap">Timings are illustrative. Every row shares one trace id, and each bar starts where that work started within the request. Select a row to see its ids; an HTTP row also shows the <code>traceparent</code> header it sent.</p>
+    </figure>
+    <p>The trace id crosses service boundaries in the W3C <code>traceparent</code> header: <code>HttpClient</code> adds it to outgoing calls, and ASP.NET Core reads it on incoming ones. A service at the other end that also records traces adds its spans to the same trace. To send everything to Application Insights, Microsoft Learn now points new apps to the Microsoft OpenTelemetry Distro (<code>Microsoft.OpenTelemetry</code>), which already includes the ASP.NET Core, <code>HttpClient</code> and SqlClient instrumentation. Apps already on the Azure Monitor OpenTelemetry Distro (<code>Azure.Monitor.OpenTelemetry.AspNetCore</code>, <code>UseAzureMonitor()</code>) can stay on it. Set up one distro or the plain SDK, never both.</p>
+<pre><code class="cs">// plain OpenTelemetry SDK: OpenTelemetry.Extensions.Hosting + instrumentation packages
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r =&gt; r.AddService("loan-api"))
+    .WithTracing(t =&gt; t
+        .AddSource(LoanTelemetry.SourceName)
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddSqlClientInstrumentation()
+        .AddOtlpExporter());
+
+// or Azure Monitor: the distro bundles the instrumentation;
+// the connection string comes from APPLICATIONINSIGHTS_CONNECTION_STRING
+builder.UseMicrosoftOpenTelemetry(o =&gt; o.Exporters = ExportTarget.AzureMonitor);
+builder.Services.ConfigureOpenTelemetryTracerProvider((sp, t) =&gt; t.AddSource(LoanTelemetry.SourceName));
+
+public static class LoanTelemetry
+{
+    public const string SourceName = "Lending.Loans";
+    public static readonly ActivitySource Source = new(SourceName);
+}
+
+// a custom span; StartActivity can return null when nothing is listening or the trace is not sampled
+using (var activity = LoanTelemetry.Source.StartActivity("CreditCheck"))
+{
+    activity?.SetTag("loan.id", loan.Id);
+    var result = await creditCheck.RunAsync(loan, ct);
+    activity?.SetTag("credit.decision", result.Decision.ToString());
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Custom metrics with <code>Meter</code>, <code>Counter&lt;T&gt;</code> and <code>Histogram&lt;T&gt;</code> <span class="ver">IMeterFactory .NET 8</span></h3>
+    <p>A metric is a number the app adds up in memory and exports at regular intervals, however many requests there were. Create instruments from a <code>Meter</code>: a <code>Counter&lt;T&gt;</code> for things you count, such as failed valuations, and a <code>Histogram&lt;T&gt;</code> for values whose spread matters, such as how long the valuation provider takes. Get the meter from <code>IMeterFactory</code> so it fits DI and tests, and register its name with OpenTelemetry. ASP.NET Core and <code>HttpClient</code> in .NET 8 already publish request duration metrics, so add your own only for business steps.</p>
+    <p class="why"><b>Why</b>A trace shows one slow request; only a metric shows whether valuations are slow for everyone. Metrics aren't sampled, so counts stay right and alerts can rely on them. A histogram keeps the spread: an average of 400 ms can hide that one call in twenty takes 4 seconds, and the p95 shows it.</p>
+    <ul>
+      <li>Keep tag values to a small, fixed set, such as provider or outcome, never a loan id.<span class="wy"><b>Why</b>Every distinct combination of tag values is stored as its own series, so a tag with high cardinality multiplies the data. A loan id tag creates a new series per loan, which uses memory in the app and costs money in the monitoring system.</span></li>
+      <li>Record durations in seconds, as a <code>double</code>.<span class="wy"><b>Why</b>That is the OpenTelemetry convention the built-in .NET 8 metrics follow, so your charts line up with theirs without converting units.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class ValuationMetrics
+{
+    public const string MeterName = "Lending.Valuations";
+    private readonly Histogram&lt;double&gt; _duration;
+    private readonly Counter&lt;long&gt; _failures;
+
+    public ValuationMetrics(IMeterFactory meterFactory)
+    {
+        var meter = meterFactory.Create(MeterName);
+        _duration = meter.CreateHistogram&lt;double&gt;("valuation.request.duration", unit: "s",
+            description: "Time the valuation provider takes to answer");
+        _failures = meter.CreateCounter&lt;long&gt;("valuation.request.failures");
+    }
+
+    public void Completed(TimeSpan elapsed, string provider, string outcome) =&gt;
+        _duration.Record(elapsed.TotalSeconds,
+            new KeyValuePair&lt;string, object?&gt;("provider", provider),
+            new KeyValuePair&lt;string, object?&gt;("outcome", outcome));
+
+    public void Failed(string provider) =&gt;
+        _failures.Add(1, new KeyValuePair&lt;string, object?&gt;("provider", provider));
+}
+
+builder.Services.AddSingleton&lt;ValuationMetrics&gt;();
+builder.Services.AddOpenTelemetry()
+    .WithMetrics(m =&gt; m.AddMeter(ValuationMetrics.MeterName).AddOtlpExporter());
+
+// in the valuation client
+long start = Stopwatch.GetTimestamp();
+var response = await http.PostAsJsonAsync("valuations", request, ct);
+metrics.Completed(Stopwatch.GetElapsedTime(start), "panel-a", response.IsSuccessStatusCode ? "ok" : "error");</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Health checks: liveness and readiness</h3>
+    <p>Register checks with <code>AddHealthChecks()</code> and expose them with <code>MapHealthChecks</code>. Use two endpoints. Liveness answers "is the process alive?" and runs no checks. Readiness answers "can this instance serve traffic now?" and checks what the API can't work without, such as SQL Server. The endpoint returns 200 for Healthy or Degraded and 503 for Unhealthy, so the hosting platform can act on it.</p>
+    <p class="why"><b>Why</b>The platform does different things with each answer. On Kubernetes, a failed liveness probe restarts the container and a failed readiness probe only stops sending it requests (App Service has a single health check path that takes an unhealthy instance out of the load balancer). If liveness checked SQL Server, a short database outage would restart every instance at once, which can't fix the database and adds slow cold starts on top of the outage.</p>
+    <ul>
+      <li>Leave third-party providers, such as the valuation provider, out of readiness.<span class="wy"><b>Why</b>If they are down, every instance would report not ready and the whole API would go offline, including the pages that never call them. Track them with metrics and a circuit breaker instead.</span></li>
+      <li>Keep each check fast and cheap, such as <code>SELECT 1</code>.<span class="wy"><b>Why</b>Probes run every few seconds on every instance. A heavy query in a health check becomes steady load on the database.</span></li>
+    </ul>
+<pre><code class="cs">builder.Services.AddHealthChecks()
+    .AddCheck&lt;SqlServerHealthCheck&gt;("sql", tags: ["ready"]);
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ =&gt; false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check =&gt; check.Tags.Contains("ready")
+});
+
+public sealed class SqlServerHealthCheck(IConfiguration config) : IHealthCheck
+{
+    public async Task&lt;HealthCheckResult&gt; CheckHealthAsync(
+        HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var conn = new SqlConnection(config.GetConnectionString("Loans"));
+            await conn.OpenAsync(cancellationToken);
+            await using var cmd = new SqlCommand("SELECT 1", conn);
+            await cmd.ExecuteScalarAsync(cancellationToken);
+            return HealthCheckResult.Healthy();
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy("SQL Server not reachable", ex);
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Sampling: keep a share of the traces</h3>
+    <p>A busy API can't afford to keep every trace, so it keeps a sample. Head sampling decides when the request starts. The samplers inside the OpenTelemetry SDK work this way, including the Azure Monitor ones, which keep a fixed percentage or a set number of traces per second. Because the decision is made before anything has gone wrong, a 10% head sample keeps about 10% of the failed requests too. Tail sampling decides after the trace has finished, so it can keep every error and every slow request, but it needs to see whole traces, so it runs outside the app, for example in an OpenTelemetry Collector.</p>
+    <p class="why"><b>Why</b>Traces are the largest telemetry by volume. Keeping all of them can cost more than the system they describe, and Application Insights throttles when too much arrives. Sample carelessly, though, and the one failed submission you need to investigate may be gone. Metrics aren't sampled, so request counts and alerts stay correct either way.</p>
+    <figure class="viz" id="v-ob-sample">
+      <div class="viz-bar"><span class="viz-label">Live model · 1,000 requests, 20 of them failed</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Sampling"><button type="button" data-m="all" aria-pressed="false">Keep all</button><button type="button" data-m="head" aria-pressed="true">Head 10%</button><button type="button" data-m="tail" aria-pressed="false">Tail: errors + 10%</button></div>
+          <button class="btn ghost" type="button" id="ob-reroll">New traffic</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl"><span class="stat">Traces kept <b id="ob-kept">0</b></span><span class="stat">Failed requests kept <b id="ob-errs">0 / 20</b></span></div>
+        <div class="ob-grid" id="ob-grid" role="img" aria-label="Grid of 1,000 requests"></div>
+        <div class="ob-legend"><span><i class="ob-s-keep"></i>kept</span><span><i class="ob-s-drop"></i>dropped</span><span><i class="ob-s-err"></i>failed, kept</span><span><i class="ob-s-lost"></i>failed, dropped</span></div>
+      </div>
+      <p class="cap">Each square is one request, drawn at random. Head sampling picks before the outcome is known, so failures are kept at the same rate as everything else. Tail sampling sees the outcome first, so it can keep all 20.</p>
+    </figure>
+    <p>The keep-or-drop decision also travels in the flags at the end of the <code>traceparent</code> header, so a downstream service using a parent-based sampler keeps or drops the same trace and you don't get half traces. The Microsoft OpenTelemetry Distro for .NET samples at five traces per second by default, and by default also drops the log lines that belong to dropped traces. Application Insights scales its request counts back up using the sampling rate recorded on each span.</p>
+<pre><code class="cs">// Azure Monitor distro: switch from the rate limit to a fixed 10%
+builder.UseMicrosoftOpenTelemetry(o =&gt;
+{
+    o.Exporters = ExportTarget.AzureMonitor;
+    o.AzureMonitor.TracesPerSecond = null;
+    o.AzureMonitor.SamplingRatio = 0.1F;
+});
+
+// plain OpenTelemetry SDK: 10% of new traces, and follow the caller's decision
+builder.Services.AddOpenTelemetry()
+    .WithTracing(t =&gt; t
+        .SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(0.1)))
+        .AddAspNetCoreInstrumentation());</code></pre>
+  </article>
+</section>
+
+<!-- ============ MIGRATION ============ -->
+<section class="sec" id="migration">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>.NET Framework → modern .NET</h2>
+    <p>Moving from .NET Framework 4.x to .NET 8 or later is a different job for each kind of project. Some move with a new project file, others have no equivalent and have to be rewritten. Knowing which is which decides the order of the work.</p>
+  </div>
+
+  <article class="tip">
+    <h3>What does not exist in modern .NET</h3>
+    <p>Modern .NET left out several .NET Framework pieces on purpose. Code that depends on them won't compile, or throws <code>PlatformNotSupportedException</code> when it runs. Find these first, because they set the size of the job.</p>
+    <p class="why"><b>Why</b>Everything else is mostly project files and package versions. These pieces need a redesign or a rewrite, and if you find one late, the plan and the estimate are both wrong.</p>
+    <ul>
+      <li><code>System.Web</code>, which means Web Forms (<code>.aspx</code>), <code>HttpContext.Current</code>, HTTP modules and handlers.<span class="wy"><b>Why</b>A Web Forms page can't be ported, only rebuilt in Razor Pages, MVC or Blazor. Any shared library that touches <code>HttpContext.Current</code> stops compiling until that code moves out.</span></li>
+      <li>Hosting a WCF service. Calling one still works through the <code>System.ServiceModel</code> client packages, and CoreWCF is a community-owned port of the server side that Microsoft also supports.<span class="wy"><b>Why</b>Callers that send SOAP to your service need CoreWCF or a replacement API. Calls out to a third party's SOAP service can stay as they are.</span></li>
+      <li>.NET Remoting.<span class="wy"><b>Why</b>There is no replacement in the box. Calls between processes have to move to HTTP or gRPC.</span></li>
+      <li>Creating extra AppDomains for isolation. There is only one per process; use <code>AssemblyLoadContext</code> to load and unload plugins, and a separate process to isolate them.<span class="wy"><b>Why</b><code>AppDomain.CreateDomain</code> throws on modern .NET. A crash in loaded code can no longer be contained inside the same process.</span></li>
+      <li>XSLT <code>msxsl:script</code> blocks. Microsoft Learn says script blocks are supported only on .NET Framework.<span class="wy"><b>Why</b>A stylesheet that calls C# or VB functions inside the XSLT stops working when the Windows service moves. Move those functions into an extension object passed through <code>XsltArgumentList.AddExtensionObject</code>.</span></li>
+    </ul>
+    <figure class="viz" id="v-mg-map">
+      <div class="viz-bar"><span class="viz-label">Live model · where each piece can go</span>
+        <div class="seg" role="group" aria-label="Component type"><button type="button" data-m="vblib" aria-pressed="true">VB class library</button><button type="button" data-m="webforms" aria-pressed="false">Web Forms page</button><button type="button" data-m="wcfsvc" aria-pressed="false">WCF service</button><button type="button" data-m="wcfcli" aria-pressed="false">WCF client</button><button type="button" data-m="winsvc" aria-pressed="false">Windows service</button><button type="button" data-m="asp" aria-pressed="false">Classic ASP page</button><button type="button" data-m="winforms" aria-pressed="false">WinForms app</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="mg-route">
+          <div class="box"><b>Today</b><span id="mg-from"></span></div>
+          <span class="mg-arrow" aria-hidden="true">→</span>
+          <div class="box recv"><b>Goes to</b><span id="mg-to"></span></div>
+        </div>
+        <div class="mg-effort">
+          <span class="stat">Effort</span>
+          <span class="mg-meter" id="mg-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="pill" id="mg-level"></span>
+        </div>
+        <div class="mg-cols">
+          <div><b class="mg-h">Steps</b><ol class="mg-steps" id="mg-steps"></ol></div>
+          <div><b class="mg-h">Watch for</b><p class="mg-watch" id="mg-watch"></p></div>
+        </div>
+      </div>
+      <p class="cap">Effort is a rough guide for a typical project of that kind. Third-party packages and controls without a modern build often decide the real cost.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>What ports with little change</h3>
+    <p>Projects that never used <code>System.Web</code> usually move with a new SDK-style project file, newer package versions and a config change. The code itself mostly stays the same.</p>
+    <p class="why"><b>Why</b>The base class library is largely the same API on both runtimes. Most of the work is in the project file and in packages that need a newer version, so these projects are the cheap wins to do first.</p>
+    <ul>
+      <li>Class libraries and console apps: change the project to SDK-style and set <code>TargetFramework</code>.<span class="wy"><b>Why</b>Most of the code compiles unchanged, and the new project format is much shorter and easier to merge.</span></li>
+      <li>Windows services become a Worker Service: a <code>BackgroundService</code> hosted with <code>AddWindowsService</code> (from the <code>Microsoft.Extensions.Hosting.WindowsServices</code> package).<span class="wy"><b>Why</b>You get the same logging, configuration and DI as an ASP.NET Core app, and the same code can also run as a console app while you debug it.</span></li>
+      <li>WinForms and WPF run on modern .NET, on Windows only (<code>net8.0-windows</code>).<span class="wy"><b>Why</b>The UI code can stay. Old third-party control libraries without a modern build are the usual blocker.</span></li>
+      <li><code>app.config</code> settings move to <code>appsettings.json</code>, or the <code>System.Configuration.ConfigurationManager</code> package keeps the old API working for now.<span class="wy"><b>Why</b>The package still reads <code>appSettings</code> and <code>connectionStrings</code>, but the WCF client on modern .NET ignores the <code>system.serviceModel</code> section, so bindings set there are silently lost. Set them in code instead.</span></li>
+      <li>Tooling: Microsoft Learn marks the .NET Upgrade Assistant as deprecated and points to the GitHub Copilot modernization chat agent in Visual Studio. Check Learn for the current tool before you start.<span class="wy"><b>Why</b>The mechanical steps (project files, package versions, renamed APIs) are slow by hand and easy to automate. Review every change it makes, the same as a colleague's pull request.</span></li>
+    </ul>
+<pre><code class="cs">// Program.cs of a Worker Service that replaces a VB Windows service
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddWindowsService(o =&gt; o.ServiceName = "Valuation Sender");
+builder.Services.AddHostedService&lt;ValuationWorker&gt;();
+builder.Build().Run();
+
+public sealed class ValuationWorker(ILogger&lt;ValuationWorker&gt; log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            log.LogInformation("Checking for valuations to send");
+            await Task.Delay(TimeSpan.FromMinutes(1), ct);
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>VB.NET on modern .NET</h3>
+    <p>VB.NET runs on modern .NET for class libraries, console apps, WinForms and services. Microsoft keeps it working on new releases but has stopped adding language features. Razor and Blazor are C# only, so any new web UI has to be written in C#.</p>
+    <p class="why"><b>Why</b>You don't have to rewrite working VB business logic to move it. Rewriting it into C# at the same time doubles the risk: if a number changes, you can't tell whether the runtime or the translation caused it.</p>
+    <ul>
+      <li>Move VB libraries as VB first, then convert only what you need to change often.<span class="wy"><b>Why</b>One change at a time keeps test failures easy to explain.</span></li>
+      <li>Put new features that need C#-only syntax in a small C# library that the VB project references.<span class="wy"><b>Why</b>Both languages compile to the same IL, so they mix freely at the project level.</span></li>
+    </ul>
+  </article>
+
+  <article class="tip">
+    <h3>Share code while both worlds run</h3>
+    <p>During a migration the old app and the new one need the same business rules. Put those rules in a library that targets <code>netstandard2.0</code>, or multi-target it with <code>&lt;TargetFrameworks&gt;net48;net8.0&lt;/TargetFrameworks&gt;</code>. Use <code>#if NETFRAMEWORK</code> for the few places that differ.</p>
+    <p class="why"><b>Why</b>One copy of a rule means a fix lands in both apps at once. Two copies drift apart, and the old and new apps start giving different answers for the same loan. .NET Standard 2.0 is the newest version .NET Framework can use, and multi-targeting lets the .NET 8 build use newer APIs while the .NET Framework build keeps working.</p>
+<pre><code class="xml">&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+  &lt;PropertyGroup&gt;
+    &lt;!-- plural: one build per target --&gt;
+    &lt;TargetFrameworks&gt;net48;net8.0&lt;/TargetFrameworks&gt;
+    &lt;RootNamespace&gt;Lending.Rules&lt;/RootNamespace&gt;
+  &lt;/PropertyGroup&gt;
+&lt;/Project&gt;</code></pre>
+<pre><code class="cs">public static decimal ClampLvr(decimal lvr)
+{
+#if NETFRAMEWORK
+    return Math.Min(Math.Max(lvr, 0m), 100m);
+#else
+    return Math.Clamp(lvr, 0m, 100m);   // Math.Clamp isn't in .NET Framework
+#endif
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Move a web app one route at a time</h3>
+    <p>Put a new ASP.NET Core app in front of the old one. It handles the routes you have migrated and forwards everything else to the old site with YARP, a reverse proxy library. Microsoft Learn calls this incremental migration, an implementation of the strangler fig pattern. The <code>Microsoft.AspNetCore.SystemWebAdapters</code> package lets shared libraries keep using <code>HttpContext</code>-style code, and its remote app features let the new app share session and sign-in with the old one. Classic ASP pages can sit behind the same proxy until they are rewritten.</p>
+    <p class="why"><b>Why</b>A big-bang rewrite stops feature work for months and then switches everything over in one risky release. With a proxy, users see one site, each page moves on its own, and a broken page can be sent back to the old app by changing one route.</p>
+<pre><code class="cs">var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSystemWebAdapters();
+builder.Services.AddHttpForwarder();
+
+var app = builder.Build();
+app.UseSystemWebAdapters();
+
+app.MapGet("/api/loans/{id:int}", (int id, LoanService loans) =&gt; loans.Get(id));   // migrated
+
+// everything not migrated yet goes to the old .NET Framework site
+app.MapForwarder("/{**catch-all}", app.Configuration["ProxyTo"]!)
+   .Add(static b =&gt; ((RouteEndpointBuilder)b).Order = int.MaxValue);
+
+app.Run();</code></pre>
+  </article>
+</section>
+
+<!-- ============ SERIALIZATION ============ -->
+<section class="sec" id="serialization">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>JSON &amp; XML</h2>
+    <p>Third-party payloads, API requests and XSLT transforms all turn text into objects and back. Most bugs here don't throw: a property silently stays 0 or null, and a loan gets saved with the wrong amount.</p>
+  </div>
+
+  <article class="tip">
+    <h3>System.Text.Json defaults are not ASP.NET Core's defaults</h3>
+    <p>On its own, <code>JsonSerializer</code> matches property names case-sensitively, so <code>"loanId"</code> does not fill <code>LoanId</code>. ASP.NET Core and <code>GetFromJsonAsync</code> use the web defaults instead: camelCase as the naming policy, case-insensitive matching, and numbers allowed in quotes. Use <code>new JsonSerializerOptions(JsonSerializerDefaults.Web)</code>, or the <code>JsonSerializerOptions.Web</code> instance from .NET 9, when you deserialise by hand.</p>
+    <p class="why"><b>Why</b>The same JSON binds fine in a controller and then binds nothing when a Windows service reads the third party's reply with a plain <code>Deserialize</code> call. JSON properties that match nothing are skipped without an error, so the object comes back full of zeros and nobody is told.</p>
+    <figure class="viz" id="v-sz-bind">
+      <div class="viz-bar"><span class="viz-label">Live model · one payload, different options</span>
+        <div class="seg" role="group" aria-label="Serializer options"><button type="button" data-m="def" aria-pressed="true">new()</button><button type="button" data-m="ci" aria-pressed="false">CaseInsensitive</button><button type="button" data-m="web" aria-pressed="false">Web</button><button type="button" data-m="webenum" aria-pressed="false">Web + enum strings</button><button type="button" data-m="snake" aria-pressed="false">SnakeCaseLower + enum strings</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="presets" id="sz-pre" role="group" aria-label="Payload"><button type="button" data-p="camel" aria-pressed="true">Third party A (camelCase)</button><button type="button" data-p="pascal" aria-pressed="false">Third party B (PascalCase)</button><button type="button" data-p="snake" aria-pressed="false">Third party C (snake_case)</button></div>
+        <div class="sz-io">
+          <div class="sqlout" id="sz-json"></div>
+          <div class="sqlout" id="sz-opts"></div>
+        </div>
+        <div class="tbl"><table><thead><tr><th>Property</th><th>JSON key used</th><th>Value after Deserialize</th><th>Result</th></tr></thead><tbody id="sz-body"></tbody></table></div>
+        <div class="row-ctl"><span class="pill" id="sz-res"></span><span class="stat" id="sz-why"></span></div>
+      </div>
+      <p class="cap">Target class: <code>LoanDto { int LoanId; decimal Amount; LoanStatus Status; DateOnly SettlementDate; }</code>. The rules follow System.Text.Json behaviour on .NET 9 and later (<code>JsonSerializerOptions.Web</code> arrived in .NET 9); the error text is shortened.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Create one <code>JsonSerializerOptions</code> and reuse it</h3>
+    <p>Keep options in a <code>static readonly</code> field, or register them once, and pass the same instance to every call. An instance is safe to share across threads, and it can't be changed after its first use. If the defaults are what you want, use <code>JsonSerializerOptions.Default</code>.</p>
+    <p class="why"><b>Why</b>Each options instance has its own metadata cache: what the serializer learned about each type's properties and converters. A new instance per call throws that cache away and rebuilds it every time, which is slow and allocates on every request. Copying options with <code>new(existing)</code> doesn't copy the cache either.</p>
+<pre><code class="cs">public static class Json
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+}
+
+// slow: new options, empty cache, on every call
+var a = JsonSerializer.Deserialize&lt;LoanDto&gt;(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+// fast: the cache is built once and shared
+var b = JsonSerializer.Deserialize&lt;LoanDto&gt;(json, Json.Options);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Numbers, dates, enums and missing values</h3>
+    <p>Check how each kind of value arrives in the payload, and make the class say what should happen when it doesn't.</p>
+    <p class="why"><b>Why</b>Each of these fails in a different way: some throw <code>JsonException</code>, some quietly leave a default value. A $0 loan amount saved without an error is worse than a failed call, because nobody notices it.</p>
+    <ul>
+      <li>Amounts: read into <code>decimal</code>. A number in quotes, such as <code>"650000.00"</code>, needs <code>JsonNumberHandling.AllowReadingFromString</code>, which the web defaults turn on.<span class="wy"><b>Why</b>Without it, a quoted number throws. With <code>double</code>, cents can pick up binary rounding errors.</span></li>
+      <li>Dates: System.Text.Json reads and writes ISO 8601, such as <code>2026-12-15</code> or <code>2026-12-15T09:30:00+10:00</code>. <code>DateOnly</code> is supported from .NET 7.<span class="wy"><b>Why</b>A date like <code>15/12/2026</code> throws. If a third party sends that format, you need a custom converter.</span></li>
+      <li>Enums: written as numbers by default, and strings like <code>"Approved"</code> throw on read. Add <code>JsonStringEnumConverter</code>.<span class="wy"><b>Why</b>Numbers change meaning if someone reorders the enum, and most third parties send names.</span></li>
+      <li>Missing vs null: a missing property leaves whatever the constructor or initialiser set. An explicit <code>null</code> sets a reference to null, and throws for a non-nullable value type such as <code>decimal</code>. Mark must-have properties <code>required</code> or <code>[JsonRequired]</code> (.NET 7) so a missing one throws.<span class="wy"><b>Why</b>A missing <code>amount</code> otherwise becomes 0 with no error, and the bad record goes straight into the database.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class LoanDto
+{
+    public required int LoanId { get; init; }          // missing → JsonException
+    [JsonRequired] public decimal Amount { get; init; } // missing → JsonException
+    public LoanStatus Status { get; init; }
+    public DateOnly SettlementDate { get; init; }      // "2026-12-15"
+    public string? BrokerCode { get; init; }           // missing or null → null
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Coming from Newtonsoft.Json</h3>
+    <p>System.Text.Json is stricter than Newtonsoft.Json by default, and it ignores Newtonsoft's attributes. Code that moves across with the same classes can compile and still behave differently.</p>
+    <p class="why"><b>Why</b>None of these differences is a compile error. They show up as missing values or exceptions at runtime, often only with one third party's payload.</p>
+    <ul>
+      <li><code>[JsonProperty("loan_id")]</code> is a Newtonsoft attribute. System.Text.Json needs <code>[JsonPropertyName("loan_id")]</code>.<span class="wy"><b>Why</b>The old attribute is silently ignored, so the property is matched by its C# name and stays empty.</span></li>
+      <li>Newtonsoft matches names case-insensitively, reads numbers in quotes and reads enum names. System.Text.Json does none of these by default.<span class="wy"><b>Why</b>These are the three most common reasons the same JSON binds in the old code and not in the new.</span></li>
+      <li>Comments and trailing commas throw unless you set <code>ReadCommentHandling</code> and <code>AllowTrailingCommas</code>.<span class="wy"><b>Why</b>Hand-edited JSON config or sample files that used to load now fail.</span></li>
+      <li>Non-ASCII and HTML-sensitive characters are escaped when writing, so <code>O'Brien</code> comes out as <code>O&#92;u0027Brien</code>.<span class="wy"><b>Why</b>It is still valid JSON, but a signature or a string comparison on the raw text no longer matches.</span></li>
+      <li>Public fields are skipped unless you set <code>IncludeFields</code> or add <code>[JsonInclude]</code>.<span class="wy"><b>Why</b>Older classes with public fields serialise as <code>{}</code>.</span></li>
+    </ul>
+  </article>
+
+  <article class="tip">
+    <h3>XML: match namespaces, cache serializers and compiled XSLT</h3>
+    <p>Build an <code>XmlSerializer</code> and an <code>XslCompiledTransform</code> once and reuse them. <code>XslCompiledTransform.Load</code> compiles the stylesheet into code; after that, <code>Transform</code> is safe to call from many threads. For <code>XmlSerializer</code>, only the <code>(Type)</code> and <code>(Type, string)</code> constructors reuse their generated code; any other constructor must be cached by you.</p>
+    <p class="why"><b>Why</b>Loading and compiling an XSLT on every request repeats the same expensive work each time a valuation is sent. Microsoft's docs say the other <code>XmlSerializer</code> constructors generate a new assembly each time and never unload it, which leaks memory until the service is restarted.</p>
+    <ul>
+      <li>Put the document's XML namespace on the class with <code>[XmlRoot(Namespace = …)]</code> and <code>[XmlType]</code> / <code>[XmlElement]</code>.<span class="wy"><b>Why</b>If the root's namespace doesn't match, <code>Deserialize</code> throws "was not expected". If a child's doesn't, that element is skipped and the property stays null with no error.</span></li>
+      <li>To stop the <code>xsi</code> and <code>xsd</code> declarations being written, pass an <code>XmlSerializerNamespaces</code> with at least one entry, such as the default namespace.<span class="wy"><b>Why</b>Some strict third-party parsers reject attributes they didn't expect.</span></li>
+      <li>Write the XSLT output through an <code>XmlWriter</code> into a stream, not into a <code>StringWriter</code>.<span class="wy"><b>Why</b>A <code>StringWriter</code> is UTF-16, so the output declares <code>encoding="utf-16"</code>. Sent as UTF-8 bytes, strict parsers reject it because the declaration and the bytes disagree.</span></li>
+      <li>Load files with a full path: <code>Path.Combine(AppContext.BaseDirectory, …)</code>.<span class="wy"><b>Why</b>A Windows service starts in <code>C:\Windows\System32</code>, not the app folder, so a relative path like <code>"XSLT/…"</code> works in the debugger and fails once installed.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class ValuationXml
+{
+    static readonly XmlSerializer Serializer = new(typeof(ValuationRequest));
+    static readonly Lazy&lt;XslCompiledTransform&gt; Xslt = new(() =&gt;
+    {
+        var x = new XslCompiledTransform();
+        x.Load(Path.Combine(AppContext.BaseDirectory, "XSLT", "ValuationRequest.xslt"));   // compiled once per process
+        return x;
+    });
+
+    public byte[] Build(ValuationRequest request)
+    {
+        var ns = new XmlSerializerNamespaces();
+        ns.Add("", "urn:example:valuation");     // no xsi / xsd declarations
+
+        var raw = new StringWriter();
+        Serializer.Serialize(raw, request, ns);
+
+        using var output = new MemoryStream();
+        using (var reader = XmlReader.Create(new StringReader(raw.ToString())))
+        using (var writer = XmlWriter.Create(output, Xslt.Value.OutputSettings))
+            Xslt.Value.Transform(reader, writer);
+        return output.ToArray();                  // UTF-8 bytes, matching the xsl:output declaration
+    }
+}
+
+[XmlRoot("ValuationRequest", Namespace = "urn:example:valuation")]
+public sealed class ValuationRequest
+{
+    public int LoanId { get; set; }
+    public decimal EstimatedValue { get; set; }
+}</code></pre>
+  </article>
+</section>
+
+<!-- ============ REGEX ============ -->
+<section class="sec" id="regex">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Regex safety</h2>
+    <p>A regular expression that checks user input can take seconds or minutes on a string of 30 characters. That turns one request into a busy CPU core, and a few such requests into an outage.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Catastrophic backtracking</h3>
+    <p>.NET's default regex engine uses backtracking: when one way of matching fails, it goes back and tries another. A nested quantifier such as <code>(a+)+</code> gives it a huge number of ways to split the same text between the inner and outer loop. When the input almost matches but fails at the end, it tries every one of them before giving up. Rewrite the pattern so each piece of text can only be matched one way.</p>
+    <p class="why"><b>Why</b>Each extra character can double the work. An attacker only needs to send a slightly longer string to keep a server busy, which is called ReDoS (regular expression denial of service). The engine recognises and optimises some simple cases, but you can't rely on that for every pattern.</p>
+    <figure class="viz" id="v-rx-bt">
+      <div class="viz-bar"><span class="viz-label">Live model · steps to reject "aaa…a!"</span>
+        <div class="seg" role="group" aria-label="Regex engine"><button type="button" data-m="bt" aria-pressed="true">Backtracking</button><button type="button" data-m="nb" aria-pressed="false">NonBacktracking</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl">
+          <label for="rx-n" class="rx-len">Input length <output id="rx-n-out" class="mono">20</output><input type="range" id="rx-n" min="1" max="40" value="20"></label>
+          <span class="pill" id="rx-res"></span>
+        </div>
+        <div class="sqlout" id="rx-in"></div>
+        <div class="cost" id="rx-cost"></div>
+        <div class="rx-chart"><svg id="rx-svg" viewBox="0 0 600 220" role="img" aria-label="Steps against input length, log scale"></svg></div>
+      </div>
+      <p class="cap">Illustrative: steps are estimated with a simple formula for a backtracking engine with no optimisations, and time assumes 100 million steps per second. The dashed line is a 200 ms match timeout. The vertical scale is logarithmic, so a straight rising line means exponential growth.</p>
+    </figure>
+<pre><code class="cs">// nested quantifiers: many ways to split the same words
+var risky = new Regex(@"^(\w+\s?)*$");
+
+// each repetition must start with a space, so there is only one way to match
+var safer = new Regex(@"^\w+(\s\w+)*$");</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Always set a match timeout on user input</h3>
+    <p>Pass a timeout to the <code>Regex</code> constructor and catch <code>RegexMatchTimeoutException</code>. Static calls such as <code>Regex.IsMatch(input, pattern)</code> have no timeout unless you use an overload that takes one, or set a process-wide default. Keep the <code>Regex</code> in a <code>static readonly</code> field so the pattern is parsed once.</p>
+    <p class="why"><b>Why</b>Without a timeout, a bad match runs until it finishes, holding a thread the whole time. With one, the request fails fast with an exception you can log and turn into a 400 response, and the server keeps serving everyone else.</p>
+<pre><code class="cs">static readonly Regex Reference = new(
+    @"^[A-Z]{3}-[0-9]{6}\z",
+    RegexOptions.CultureInvariant,
+    TimeSpan.FromMilliseconds(200));
+
+public static bool IsValidReference(string input)
+{
+    try
+    {
+        return Reference.IsMatch(input);
+    }
+    catch (RegexMatchTimeoutException)
+    {
+        return false;   // treat as invalid; log it, it may be an attack
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>RegexOptions.NonBacktracking</code> <span class="ver">.NET 7</span></h3>
+    <p>This option switches to an engine that never backtracks, so the time grows in a straight line with the input length. It can't run every pattern: backreferences, lookarounds, atomic groups, balancing groups, conditionals and <code>\G</code> are not allowed, and neither are <code>RightToLeft</code> or <code>ECMAScript</code>. A capture group inside a loop only keeps its last value.</p>
+    <p class="why"><b>Why</b>It removes the worst case for any input, which matters when you can't control what users type. It is not a free upgrade: on ordinary input it can be slower than the default engine, and Microsoft's docs say it protects against expensive input, not against a pattern written by an attacker.</p>
+<pre><code class="cs">static readonly Regex Postcode = new(
+    @"^[0-9]{4}\z",
+    RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>[GeneratedRegex]</code> with the same options <span class="ver">.NET 7</span></h3>
+    <p>The Source generators chapter showed <code>[GeneratedRegex]</code>, which writes the matching code at build time. The attribute also takes the options and a timeout in milliseconds, so the safety settings sit next to the pattern.</p>
+    <p class="why"><b>Why</b>One declaration gives you build-time code, a timeout and culture-safe matching. Nobody can call the pattern later without the timeout, because there is no other way to reach it.</p>
+<pre><code class="cs">public static partial class Patterns
+{
+    [GeneratedRegex(@"^[A-Z]{3}-[0-9]{6}\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    public static partial Regex LoanReference();
+}
+
+bool ok = Patterns.LoanReference().IsMatch(input);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Anchors and culture-invariant case matching</h3>
+    <p>A validation pattern should describe the whole input, so anchor it at both ends. When you use <code>RegexOptions.IgnoreCase</code>, add <code>RegexOptions.CultureInvariant</code>.</p>
+    <p class="why"><b>Why</b>An unanchored check passes bad input that merely contains a valid part, and an unanchored pattern also makes the engine retry at every starting position, which multiplies the work. Case-insensitive matching follows the current culture unless told otherwise, so the same check can give a different answer on a server set to another region.</p>
+    <ul>
+      <li><code>IsMatch</code> with <code>\d{4}</code> accepts <code>"12345"</code> and <code>"abc2000xyz"</code>. Use <code>^\d{4}$</code>.<span class="wy"><b>Why</b><code>IsMatch</code> only asks whether the pattern appears somewhere in the text.</span></li>
+      <li><code>$</code> also matches just before a final newline, so <code>"2000\n"</code> passes <code>^\d{4}$</code>. Use <code>\z</code> when the input must end exactly there.<span class="wy"><b>Why</b>A trailing newline can slip through validation into a file name, a log line or an XML value.</span></li>
+      <li>In .NET, <code>\d</code> matches any Unicode digit, including Arabic-Indic digits such as <code>١٢٣٤</code>. Use <code>[0-9]</code> when you mean ASCII digits.<span class="wy"><b>Why</b>The value passes validation, then <code>int.Parse</code>, the database or the third party rejects it later, far from the check that should have caught it.</span></li>
+      <li>With a Turkish culture, <code>"FILE"</code> and <code>"file"</code> don't match case-insensitively, because uppercase <code>i</code> is <code>İ</code> there.<span class="wy"><b>Why</b>Microsoft's own example is a check meant to block <code>file://</code> URLs that lets them through on a Turkish server.</span></li>
+    </ul>
+  </article>
+</section>
+
+<!-- ============ VB ============ -->
+<section class="sec" id="vb">
+  <div class="sec-head">
+    <span class="lvl tool">Toolbox</span>
+    <h2>VB.NET notes</h2>
+    <p>Runtime and library features work in any .NET language. Newer syntax is C# only, because VB.NET language development has stopped.</p>
+  </div>
+  <article class="tip">
+    <p class="why"><b>Why</b>Knowing which group a tip falls into tells you what you can use in a VB project today. For C#-only features, put the new code in a small C# library that the VB project references.</p>
+    <div class="tbl"><table>
+      <tr><th>Feature</th><th>VB.NET</th><th>Note</th></tr>
+      <tr><td>LINQ, async/await, Task.WhenAll</td><td><span class="pill good">Yes</span></td><td>Same semantics. The <code>.Result</code> deadlock applies to System.Web, WinForms and WPF apps.</td></tr>
+      <tr><td>DI, IHttpClientFactory, Options, TimeProvider</td><td><span class="pill good">Yes</span></td><td>Library features, language-neutral.</td></tr>
+      <tr><td>dotnet-counters / trace / dump</td><td><span class="pill good">Yes</span></td><td>They inspect the runtime, not the source language.</td></tr>
+      <tr><td>Records, <code>with</code>, <code>required</code></td><td><span class="pill bad">No</span></td><td>VB can use C# records but can't declare them, and can't construct C# types that have <code>required</code> members.</td></tr>
+      <tr><td>Switch expressions, patterns</td><td><span class="pill bad">No</span></td><td>Use <code>Select Case</code>.</td></tr>
+      <tr><td>Span&lt;T&gt; locals</td><td><span class="pill bad">No</span></td><td>VB can't use ref structs. Put span code in a C# helper library.</td></tr>
+      <tr><td>Built-in source generators</td><td><span class="pill warn">Limited</span></td><td>GeneratedRegex, LoggerMessage and JSON generators target C#.</td></tr>
+      <tr><td>Nullable reference types, raw strings</td><td><span class="pill bad">No</span></td><td>C# only.</td></tr>
+    </table></div>
   </article>
 </section>
 
@@ -853,28 +2582,6 @@ public class Loan { }</code></pre>
   </article>
 </section>
 
-<!-- ============ VB ============ -->
-<section class="sec" id="vb">
-  <div class="sec-head">
-    <span class="lvl tool">Toolbox</span>
-    <h2>VB.NET notes</h2>
-    <p>Runtime and library features work in any .NET language. Newer syntax is C# only, because VB.NET language development has stopped.</p>
-  </div>
-  <article class="tip">
-    <p class="why"><b>Why</b>Knowing which group a tip falls into tells you what you can use in a VB project today. For C#-only features, put the new code in a small C# library that the VB project references.</p>
-    <div class="tbl"><table>
-      <tr><th>Feature</th><th>VB.NET</th><th>Note</th></tr>
-      <tr><td>LINQ, async/await, Task.WhenAll</td><td><span class="pill good">Yes</span></td><td>Same semantics. The <code>.Result</code> deadlock applies to System.Web, WinForms and WPF apps.</td></tr>
-      <tr><td>DI, IHttpClientFactory, Options, TimeProvider</td><td><span class="pill good">Yes</span></td><td>Library features, language-neutral.</td></tr>
-      <tr><td>dotnet-counters / trace / dump</td><td><span class="pill good">Yes</span></td><td>They inspect the runtime, not the source language.</td></tr>
-      <tr><td>Records, <code>with</code>, <code>required</code></td><td><span class="pill bad">No</span></td><td>VB can use C# records but can't declare them, and can't construct C# types that have <code>required</code> members.</td></tr>
-      <tr><td>Switch expressions, patterns</td><td><span class="pill bad">No</span></td><td>Use <code>Select Case</code>.</td></tr>
-      <tr><td>Span&lt;T&gt; locals</td><td><span class="pill bad">No</span></td><td>VB can't use ref structs. Put span code in a C# helper library.</td></tr>
-      <tr><td>Built-in source generators</td><td><span class="pill warn">Limited</span></td><td>GeneratedRegex, LoggerMessage and JSON generators target C#.</td></tr>
-      <tr><td>Nullable reference types, raw strings</td><td><span class="pill bad">No</span></td><td>C# only.</td></tr>
-    </table></div>
-  </article>
-</section>
 
 </main>
 </div>
@@ -882,6 +2589,7 @@ public class Loan { }</code></pre>
 <footer>Version tags show the C# or .NET release where a feature arrived. Timings, socket counts and terminal output on this page are illustrative models, not measurements.</footer>
 </div>
 
+<script src="js/quizzes.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

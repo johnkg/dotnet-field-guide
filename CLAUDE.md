@@ -21,9 +21,11 @@ Published copy: https://claude.ai/artifact/18eZoTTXh1uZUREK398YQG (private artif
 
 | File | Holds |
 |---|---|
-| `index.html` | All content: hero, sticky chapter nav, 12 `<section class="sec">` chapters, each tip an `<article class="tip">` |
-| `css/styles.css` | Base reset, theme tokens (light + dark), layout, one CSS block per live model |
-| `js/app.js` | One IIFE: C#/XML highlighter, copy buttons, `seg()` toggle helper, one block per live model, nav highlight |
+| `index.html` | All content: hero, sticky chapter nav (search button + 6 groups: Intermediate, Advanced, Reliability, Web APIs, Your stack, Toolbox), 25 `<section class="sec">` chapters, each tip an `<article class="tip">` |
+| `css/styles.css` | Base reset, theme tokens (light + dark), layout, one CSS block per live model, search overlay, glossary tooltip, study bar, quiz |
+| `js/quizzes.js` | `QUIZ['<section id>'] = [{ q, options[4], answer, why }]`, 3 questions per chapter. Loaded before `app.js` |
+| `js/app.js` | One IIFE: C#/XML/SQL highlighters, copy buttons, `seg()` toggle helper, one block per live model, learning tools (tip ids, learned, level filter, links, quizzes), glossary (`TERMS`), search, nav highlight |
+| `tools/build-artifact.js` | Inlines css + js into one file for the claude.ai artifact |
 
 No build step, no dependencies. Only external resource is Google Fonts (with system fallbacks).
 Open `index.html` directly in a browser.
@@ -34,6 +36,14 @@ Open `index.html` directly in a browser.
   after the tip's lead paragraph, or `<span class="wy"><b>Why</b>…</span>` inside a list item.
   CLI commands get theirs in the `WHY` map in `js/app.js` (keyed by the exact command string).
   Explain the concrete consequence (crash, slow, leak, extra round trip) in beginner terms.
+- New jargon in prose? Add it to the `TERMS` array in `js/app.js` (`[label, regex, plain definition]`).
+  The first use per chapter gets a dotted underline + tooltip automatically.
+- Every tip needs an `<h3>`: search, "Mark learned" and copy-link use it to build the tip id
+  (`tip-<section>-<title slug>`). Renaming a tip changes its id, which resets its learned state and breaks shared links.
+- Every chapter gets 3 quiz questions in `js/quizzes.js`, each with a `why`. Vary the correct index.
+- Chapter badge (`lvl int` / `lvl adv` / `lvl tool`) drives the level filter; Toolbox chapters always show.
+- Learner state lives in `localStorage` keys `dfg.learned`, `dfg.quiz`, `dfg.level`, `dfg.hideLearned` (per browser only).
+- Prefix ids and CSS classes of a new live model with the chapter's short prefix (e.g. `ex-`, `mw-`) to avoid clashes.
 - Add a version tag `<span class="ver">C# 12</span>` where a feature arrived.
 - Fact-check new claims and code samples before adding (a fresh-eye subagent review worked well).
 - Terminal output and timings are illustrative — keep the "sample" labels.
@@ -54,9 +64,13 @@ Open `index.html` directly in a browser.
 
 ## Republishing the artifact
 
-The artifact is a single file. To update it, inline `css/styles.css` into a `<style>` block and
-`js/app.js` into a `<script>` block, drop the doctype/html/head/body wrapper, and publish to the
-URL above.
+The folder is the master copy. The artifact is a single file built from it:
+
+```powershell
+node tools/build-artifact.js
+```
+
+Output: `dist/dotnet-field-guide.artifact.html` (or pass a path). Publish it to the URL above.
 
 ### Before starting work here
 
