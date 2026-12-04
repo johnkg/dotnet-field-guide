@@ -1815,6 +1815,203 @@ function seg(root, attr, onPick) {
   render();
 })();
 
+/* ---------- lost update: count++ vs Interlocked vs lock ---------- */
+(() => {
+  const EXPECTED = 4;
+  const lanes = {
+    A: { box: $('#cc-a'), op: $('#cc-a-op'), reg: $('#cc-a-reg') },
+    B: { box: $('#cc-b'), op: $('#cc-b-op'), reg: $('#cc-b-reg') }
+  };
+  const mem = $('#cc-mem'), memVal = $('#cc-mem-val'), logEl = $('#cc-log');
+  const countEl = $('#cc-final'), pill = $('#cc-lost'), code = $('#cc-code');
+  const CODE = {
+    plus: '_count++;   // read, add, write: three separate steps',
+    inter: 'Interlocked.Increment(ref _count);   // one atomic step',
+    lock: 'lock (_sync)\n{\n    _count++;   // same three steps, one thread at a time\n}'
+  };
+  function round(first, second) {
+    return [[first, 'enter'], [second, 'wait'], [first, 'read'], [first, 'add'], [first, 'write'], [first, 'exit'],
+      [second, 'enter'], [second, 'read'], [second, 'add'], [second, 'write'], [second, 'exit']];
+  }
+  // one fixed interleaving per mode; each thread increments twice
+  const SCRIPT = {
+    plus: [['A', 'read'], ['B', 'read'], ['A', 'add'], ['B', 'add'], ['A', 'write'], ['B', 'write'],
+      ['A', 'read'], ['A', 'add'], ['A', 'write'], ['B', 'read'], ['B', 'add'], ['B', 'write']],
+    inter: [['A', 'inc'], ['B', 'inc'], ['B', 'inc'], ['A', 'inc']],
+    lock: [...round('A', 'B'), ...round('B', 'A')]
+  };
+  function simulate(mode) {
+    let m = 0, lost = 0, waiting = null;
+    const reg = { A: null, B: null }, seen = { A: 0, B: 0 };
+    return SCRIPT[mode].map(([t, op]) => {
+      const o = t === 'A' ? 'B' : 'A';
+      let log, short, kind = '', memKind = '';
+      if (op === 'read') { reg[t] = m; seen[t] = m; short = `read ${m}`; log = `reads count = ${m} into its copy`; }
+      else if (op === 'add') { reg[t] += 1; short = 'copy + 1'; log = `adds 1 to its copy: ${reg[t]}`; }
+      else if (op === 'write') {
+        if (m !== seen[t]) { lost++; kind = 'cc-bad'; memKind = 'cc-lost'; log = `writes ${reg[t]}, wiping out ${o}’s increment`; }
+        else { memKind = 'recv'; log = `writes ${reg[t]}`; }
+        m = reg[t]; short = `write ${m}`;
+      } else if (op === 'inc') { m += 1; memKind = 'recv'; kind = 'cc-ok'; short = `Increment → ${m}`; log = `Interlocked.Increment: count = ${m} in one step`; }
+      else if (op === 'enter') { if (waiting === t) waiting = null; short = 'holds lock'; log = 'takes the lock'; }
+      else if (op === 'wait') { waiting = t; kind = 'in'; short = `waiting for ${o}`; log = `tries the lock, waits for ${o}`; }
+      else { reg[t] = null; short = 'released'; log = 'releases the lock'; }
+      return { t, op, short, log, kind, memKind, m, lost, waiting, reg: { ...reg } };
+    });
+  }
+  function reset() {
+    ['A', 'B'].forEach(n => { const L = lanes[n]; L.box.classList.remove('ping', 'off'); L.op.textContent = 'ready'; L.reg.textContent = '–'; });
+    mem.classList.remove('recv', 'cc-lost'); memVal.textContent = '0'; countEl.textContent = '0';
+    logEl.innerHTML = ''; pill.className = 'pill'; pill.textContent = 'running';
+  }
+  function apply(f, i, total, instant) {
+    ['A', 'B'].forEach(n => {
+      const L = lanes[n];
+      L.box.classList.toggle('ping', !instant && f.t === n && f.waiting !== n);
+      L.box.classList.toggle('off', f.waiting === n);
+      L.reg.textContent = f.reg[n] === null ? '–' : f.reg[n];
+    });
+    lanes[f.t].op.textContent = f.short;
+    mem.classList.remove('recv', 'cc-lost');
+    if (f.memKind && !instant) mem.classList.add(f.memKind);
+    memVal.textContent = f.m; countEl.textContent = f.m;
+    const line = document.createElement('div');
+    if (f.kind) line.className = f.kind;
+    line.textContent = `${String(i + 1).padStart(2, '0')}  ${f.t}  ${f.log}`;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+    if (!instant) pill.textContent = `step ${i + 1} of ${total}`;
+  }
+  function finish(last) {
+    ['A', 'B'].forEach(n => lanes[n].box.classList.remove('ping', 'off'));
+    mem.classList.remove('recv');
+    mem.classList.toggle('cc-lost', last.m !== EXPECTED);
+    const ok = last.lost === 0;
+    pill.className = 'pill ' + (ok ? 'good' : 'bad');
+    pill.textContent = ok ? 'no increments lost' : `${last.lost} increment${last.lost > 1 ? 's' : ''} lost`;
+  }
+  let mode = 'plus', run = 0;
+  async function play(instant) {
+    const id = ++run, frames = simulate(mode);
+    code.innerHTML = hl(CODE[mode]);
+    reset();
+    for (let i = 0; i < frames.length; i++) {
+      if (id !== run) return;
+      apply(frames[i], i, frames.length, instant);
+      if (!instant) await sleep(frames[i].op === 'wait' ? 560 : 440);
+    }
+    if (id !== run) return;
+    finish(frames[frames.length - 1]);
+  }
+  mode = seg($('#v-cc-race'), 'm', m => { mode = m; play(false); });
+  $('#cc-play').addEventListener('click', () => play(false));
+  play(true);
+})();
+
+/* ---------- isolation levels: what session B sees ---------- */
+(() => {
+  const fig = $('#v-da-iso'), list = $('#da-steps');
+  const com = $('#da-com'), unc = $('#da-unc'), lock = $('#da-lock'), uncCell = $('#da-uncc'), lockCell = $('#da-lockc');
+  const saw = $('#da-saw'), waited = $('#da-wait'), verdict = $('#da-verdict');
+  // row state: [committed value, uncommitted change, lock]
+  const R0 = ['Pending', 'none', 'none'], R1 = ['Pending', "Status = 'Approved'", 'held by A'];
+  const READ = {
+    nolock: 'SELECT Status FROM dbo.Loans WITH (NOLOCK) WHERE Id = 42;',
+    rc: 'SELECT Status FROM dbo.Loans WHERE Id = 42;',
+    rcsi: 'SELECT Status FROM dbo.Loans WHERE Id = 42;   -- READ_COMMITTED_SNAPSHOT ON'
+  };
+  const OUT = {
+    nolock: ['Approved', '0 s', 'bad', 'Dirty read'],
+    rc: ['Pending', '3 s', 'warn', 'Correct, but blocked'],
+    rcsi: ['Pending', '0 s', 'good', 'Correct, no wait']
+  };
+  function steps(m) {
+    const read = {
+      nolock: ["Returns 'Approved' at once. It ignored A’s lock and read the uncommitted change.", 'bad', 'Approved'],
+      rc: ["Waits. A’s lock blocks the read until A commits or rolls back.", 'warn', 'waiting…'],
+      rcsi: ["Returns 'Pending' at once, from the last committed version of the row.", 'good', 'Pending']
+    }[m];
+    const end = {
+      nolock: ['', "B has already shown 'Approved' on screen. That value was never committed.", 'bad', 'Approved'],
+      rc: ['-- the waiting SELECT now completes', "The lock is gone, so the read runs and returns 'Pending'.", 'good', 'Pending'],
+      rcsi: ['', 'Nothing to correct. B saw committed data and never waited.', 'good', 'Pending']
+    }[m];
+    return [
+      { who: 'A', sql: 'BEGIN TRAN;', note: 'Transaction opened.', row: R0 },
+      { who: 'A', sql: "UPDATE dbo.Loans SET Status = 'Approved' WHERE Id = 42;", note: 'Loan 42 is changed but not committed. A now holds an exclusive lock on the row.', row: R1 },
+      { who: 'B', sql: READ[m], note: read[0], cls: read[1], saw: read[2], row: R1 },
+      { who: 'A', sql: '-- about 3 s of other work in the same transaction', note: 'The transaction is still open, so the lock is still held.', row: R1, slow: true },
+      { who: 'A', sql: 'ROLLBACK;', note: 'The change is undone and the lock released.', row: R0 },
+      { who: 'B', sql: end[0], note: end[1], cls: end[2], saw: end[3], row: R0 }
+    ];
+  }
+  function stepHtml(s) {
+    const chip = `<span class="chip ${s.who === 'A' ? 'c1' : 'c4'}">${s.who}</span>`;
+    const code = s.sql ? `<code>${esc(s.sql)}</code>` : '';
+    return `<li class="da-step${s.cls ? ' da-' + s.cls : ''}">${chip}<div class="da-body">${code}<p class="da-res">${esc(s.note)}</p></div></li>`;
+  }
+  function setRow(r) {
+    com.textContent = r[0]; unc.textContent = r[1]; lock.textContent = r[2];
+    uncCell.classList.toggle('da-hot', r[1] !== 'none');
+    lockCell.classList.toggle('da-hot', r[2] !== 'none');
+  }
+  function setOut(o) {
+    saw.textContent = o[0]; waited.textContent = o[1];
+    verdict.className = 'pill ' + o[2]; verdict.textContent = o[3];
+  }
+  let mode = 'nolock', run = 0;
+  async function play(animate) {
+    const id = ++run, S = steps(mode);
+    list.innerHTML = S.map(stepHtml).join('');
+    if (!animate || RM) { setRow(S[S.length - 1].row); setOut(OUT[mode]); return; }
+    const li = $$('.da-step', list);
+    setOut(['–', '0 s', '', 'running']);
+    for (let i = 0; i < S.length; i++) {
+      if (id !== run) return;
+      const s = S[i];
+      li.forEach((x, j) => { x.classList.toggle('da-todo', j > i); x.classList.toggle('da-now', j === i); });
+      setRow(s.row);
+      if (s.saw) saw.textContent = s.saw;
+      if (mode === 'rc' && i >= 2 && i < S.length - 1) waited.textContent = 'waiting…';
+      await sleep(s.slow ? 1400 : 750);
+    }
+    if (id !== run) return;
+    li.forEach(x => x.classList.remove('da-now'));
+    setOut(OUT[mode]);
+  }
+  mode = seg(fig, 'm', m => { mode = m; play(true); });
+  $('#da-play').addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- rowversion: lost update vs optimistic check ---------- */
+(() => {
+  const fig = $('#v-da-rv'), list = $('#da-rv-steps');
+  const amt = $('#da-rv-amt'), amtCell = $('#da-rv-amtc'), pur = $('#da-rv-pur'), ver = $('#da-rv-ver'), verdict = $('#da-rv-verdict');
+  const V1 = '0x…07D1', V2 = '0x…0A3F', V3 = '0x…0B12';
+  function render(m) {
+    const rv = m === 'rv';
+    const where = rv ? `WHERE Id = 1001 AND RowVersion = ${V1}` : 'WHERE Id = 1001';
+    const S = [
+      ['O1', 'c1', 'Opens application 1001', '', `Sees $500,000 · Purchase · RowVersion ${V1}`, ''],
+      ['O2', 'c4', 'Opens application 1001', '', `Sees $500,000 · Purchase · RowVersion ${V1}`, ''],
+      ['O1', 'c1', 'Raises the amount and saves', `UPDATE dbo.Applications SET Amount = 520000, Purpose = 'Purchase'\n${where};`, `1 row updated. RowVersion is now ${V2}.`, 'good'],
+      ['O2', 'c4', 'Changes the purpose and saves (screen still shows $500,000)', `UPDATE dbo.Applications SET Amount = 500000, Purpose = 'Refinance'\n${where};`,
+        rv ? '0 rows updated: the RowVersion no longer matches. O2 is told to reload.' : '1 row updated. O1’s new amount is overwritten with $500,000.', rv ? 'good' : 'bad']
+    ];
+    list.innerHTML = S.map(([who, c, title, sql, res, cls], i) =>
+      `<li class="da-step pop${cls ? ' da-' + cls : ''}" style="animation-delay:${i * 0.08}s"><span class="chip ${c}">${who}</span><div class="da-body"><p class="da-t">${esc(title)}</p>${sql ? `<code>${esc(sql)}</code>` : ''}<p class="da-res">${esc(res)}</p></div></li>`).join('');
+    amt.textContent = rv ? '$520,000' : '$500,000';
+    pur.textContent = rv ? 'Purchase' : 'Refinance';
+    ver.textContent = rv ? V2 : V3;
+    amtCell.classList.toggle('da-ok', rv);
+    amtCell.classList.toggle('da-lost', !rv);
+    verdict.className = 'pill ' + (rv ? 'good' : 'bad');
+    verdict.textContent = rv ? 'Conflict caught: no change lost' : 'Lost update: O1’s amount is gone';
+  }
+  render(seg(fig, 'm', render));
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -2049,6 +2246,15 @@ function seg(root, attr, onPick) {
     ['lookaround', /\blookarounds?\b/i, 'A regex check that looks ahead or behind the current position without consuming text, such as (?=\\d).'],
     ['backreference', /\bbackreferences?\b/i, 'A regex part that must match the same text an earlier group matched, such as \\1.'],
     ['anchor', /\banchor(?:s|ed)?\b/i, 'A regex symbol that matches a position, not a character, such as ^ for the start or \\z for the very end of the input.'],
+    ['race condition', /\brace conditions?\b/i, 'A bug where the result depends on the exact timing of two threads, so it only happens now and then, usually under load.'],
+    ['lost update', /\blost updates?\b/i, 'When two threads or two users change the same value at the same time and one change silently overwrites the other.'],
+    ['atomic', /\batomic\b/i, 'Done as one indivisible step. No other thread can see it half done or slip in between its parts.'],
+    ['invariant', /\binvariants?\b/i, 'A rule about your data that must always be true, such as two balances always adding up to a limit.'],
+    ['thread-safe', /\bthread[- ]safe\b/i, 'Safe to use from several threads at the same time without extra locking.'],
+    ['isolation level', /\bisolation levels?\b/i, 'A transaction setting that decides what a query may see while other transactions are changing the same rows, and whether it waits for them.'],
+    ['dirty read', /\bdirty reads?\b/i, 'Reading a change another transaction has made but not committed. If that transaction rolls back, you have read a value that never officially existed.'],
+    ['distributed transaction', /\bdistributed transactions?\b/i, 'One transaction that spans several connections, databases or servers. A coordinator such as MSDTC makes them all commit or all roll back together.'],
+    ['optimistic concurrency', /\boptimistic concurrency\b/i, 'Letting people edit without locking the row, then checking at save time that nobody else changed it in between.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));

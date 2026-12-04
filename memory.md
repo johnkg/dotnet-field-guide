@@ -14,3 +14,35 @@ Format:
 - Added SemaphoreSlim live model.
 
 -->
+
+## Site setup
+- Split the single-file artifact into index.html, css/styles.css, js/app.js; added tools/build-artifact.js to rebuild the artifact.
+- Build script inlines every local js/ script in page order (quizzes.js before app.js).
+
+## Core chapters (Language, LINQ, Async, Plumbing, Performance, Generators, Channels, EF Core, Build, CLI, Debugging, VB)
+- First 12 chapters, each tip with a plain-language Why; fact-checked by subagent.
+
+## Money & dates / SQL safety / Resilience
+- Added 3 chapters with 7 live models (double vs decimal, rounding modes, time zones, SQL injection, plan cache, retry jitter, circuit breaker).
+
+## Concurrency
+- Added Concurrency & thread safety chapter (4 tips: Interlocked, lock/Lock, ConcurrentDictionary + Lazy, shared state/FrozenDictionary) with race-counter live model.
+
+## Data access
+- Added Data access & transactions chapter after SQL safety (5 tips: Dapper procs, transactions/TransactionScope, isolation levels, deadlock retry, rowversion) with isolation-level and rowversion live models.
+
+## LINQ
+- Expanded from 3 to 10 tips: deferred execution, IQueryable vs IEnumerable, Select/SelectMany, First/Single, lookup vs nested loop, ThenBy, Contains in EF Core.
+
+## Reliability
+- Added Exceptions, Memory & GC, Testing chapters with 4 live models.
+
+## Web APIs
+- Added Middleware pipeline, Caching, Configuration layers, Observability chapters with 5 live models.
+
+## Your stack
+- Added Framework → modern .NET, JSON & XML, Regex safety chapters; moved VB.NET notes into this nav group.
+
+## Learning tools
+- Glossary tooltips (TERMS) and Ctrl+K / "/" search.
+- Quiz per chapter (3 questions with why), Mark learned + progress, level filter, hide learned, copy-link and deep links per tip.

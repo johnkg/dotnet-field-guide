@@ -38,11 +38,13 @@
     <li><a href="#plumbing">App plumbing</a></li>
     <li><a href="#money">Money &amp; dates</a></li>
     <li><a href="#sqlsafety">SQL safety</a></li>
+    <li><a href="#dataaccess">Data access &amp; transactions</a></li>
   </ul>
   <h4>Advanced</h4>
   <ul>
     <li><a href="#perf">Performance</a></li>
     <li><a href="#generators">Source generators</a></li>
+    <li><a href="#concurrency">Concurrency &amp; thread safety</a></li>
     <li><a href="#channels">Channels</a></li>
     <li><a href="#efcore">EF Core</a></li>
     <li><a href="#resilience">Resilience</a></li>
@@ -814,6 +816,188 @@ cmd.Parameters.Add("@State", SqlDbType.VarChar, 10).Value = state;   // matches 
   </article>
 </section>
 
+<!-- ============ DATA ACCESS ============ -->
+<section class="sec" id="dataaccess">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Data access &amp; transactions</h2>
+    <p>Most of the data work in this stack is stored procedures called from C# and VB.NET. This chapter covers what happens when several of those calls, or several users, touch the same rows at the same time.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Calling stored procedures with Dapper</h3>
+    <p>Dapper adds methods such as <code>QueryAsync</code> and <code>ExecuteAsync</code> to any connection and maps result columns to properties by name. Pass the procedure name with <code>commandType: CommandType.StoredProcedure</code>. Use <code>DynamicParameters</code> when you need an output parameter or the return value, and <code>QueryMultipleAsync</code> when a procedure returns more than one result set.</p>
+    <p class="why"><b>Why</b>Raw ADO.NET needs a reader loop and a cast per column for every procedure, and each copy is another place to read the wrong column or cast to the wrong type. <code>QueryMultipleAsync</code> reads an application and its applicants in one round trip, where two separate procedure calls would cost two.</p>
+    <ul>
+      <li>Give string parameters a type and size, for example <code>DbType.AnsiString</code> with <code>size</code> for a <code>varchar</code> parameter.<span class="wy"><b>Why</b>Dapper sends a plain C# string as <code>nvarchar</code>. In inline SQL against a <code>varchar</code> column that causes the same slow conversion as <code>AddWithValue</code> (see <a href="#sqlsafety">SQL safety</a>). A procedure converts the value to its declared parameter type, so matching that type keeps both cases right.</span></li>
+      <li>Read output parameters and the return value only after every result set has been read and the grid reader disposed.<span class="wy"><b>Why</b>SQL Server sends output values after the last result set. Read them too early and they are still empty, so <code>Get&lt;int&gt;</code> throws.</span></li>
+    </ul>
+<pre><code class="cs">var p = new DynamicParameters();
+p.Add("@ApplicationId", applicationId, DbType.Int32);
+p.Add("@State", state, DbType.AnsiString, size: 3);                 // procedure declares @State varchar(3)
+p.Add("@ApplicantCount", dbType: DbType.Int32, direction: ParameterDirection.Output);
+p.Add("@Result", dbType: DbType.Int32, direction: ParameterDirection.ReturnValue);
+
+ApplicationDto app;
+List&lt;ApplicantDto&gt; applicants;
+using (var grid = await conn.QueryMultipleAsync("dbo.usp_GetApplication", p,
+           commandType: CommandType.StoredProcedure))
+{
+    app = await grid.ReadSingleAsync&lt;ApplicationDto&gt;();               // result set 1
+    applicants = (await grid.ReadAsync&lt;ApplicantDto&gt;()).ToList();     // result set 2
+}
+
+int count  = p.Get&lt;int&gt;("@ApplicantCount");    // safe now: the grid is disposed
+int result = p.Get&lt;int&gt;("@Result");</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Transactions: pass the transaction to every command</h3>
+    <p><code>BeginTransaction</code> on an open connection starts a local transaction. Every command on that connection must then be given it, through <code>SqlCommand.Transaction</code> or Dapper's <code>transaction:</code> argument. Call <code>Commit</code> at the end. If an exception skips the commit, disposing the transaction rolls everything back.</p>
+    <p class="why"><b>Why</b>SqlClient throws an <code>InvalidOperationException</code> when a command on that connection has no transaction set, so a missed one fails straight away. The quieter cost is time. Every row the transaction changes stays locked until it commits, and other users' requests wait behind it. An HTTP call to a valuation provider inside the transaction holds those locks for as long as the other system takes to answer.</p>
+<pre><code class="cs">using var conn = new SqlConnection(connStr);
+await conn.OpenAsync(ct);
+using var tx = conn.BeginTransaction();
+
+await conn.ExecuteAsync("dbo.usp_ApproveLoan", new { LoanId = loanId },
+    transaction: tx, commandType: CommandType.StoredProcedure);
+
+using var cmd = new SqlCommand("dbo.usp_AddSettlementTask", conn, tx)   // same tx
+{
+    CommandType = CommandType.StoredProcedure
+};
+cmd.Parameters.Add("@LoanId", SqlDbType.Int).Value = loanId;
+await cmd.ExecuteNonQueryAsync(ct);
+
+tx.Commit();   // an exception before this line means rollback on dispose
+// send the approval email here, after the commit</code></pre>
+    <p><code>TransactionScope</code> makes a transaction ambient: connections opened inside the scope join it automatically. It has three traps.</p>
+    <ul>
+      <li>Pass <code>TransactionScopeAsyncFlowOption.Enabled</code> when the scope contains an <code>await</code>.<span class="wy"><b>Why</b>Without it the ambient transaction belongs to the thread that created the scope. If the code resumes on another thread after the <code>await</code>, connections opened there don't join the transaction, and disposing the scope throws an <code>InvalidOperationException</code> because it is no longer on its original thread.</span></li>
+      <li>Set the isolation level yourself, because <code>TransactionScope</code> defaults to Serializable.<span class="wy"><b>Why</b>Serializable holds read locks until the commit. Far more requests block each other, and deadlocks become more likely than under the READ COMMITTED level a plain connection uses.</span></li>
+      <li>Open only one connection inside the scope.<span class="wy"><b>Why</b>A second connection open at the same time, or one to another database, can escalate the scope to a distributed transaction coordinated by MSDTC. Modern .NET supports that only on Windows, from .NET 7, and only after you set <code>TransactionManager.ImplicitDistributedTransactions = true</code>. Otherwise it throws. .NET Framework supports it, but only where MSDTC is running and configured, so code that works on your machine can fail on a server.</span></li>
+    </ul>
+<pre><code class="cs">var options = new TransactionOptions
+{
+    IsolationLevel = System.Transactions.IsolationLevel.ReadCommitted
+};
+using (var scope = new TransactionScope(TransactionScopeOption.Required, options,
+           TransactionScopeAsyncFlowOption.Enabled))
+{
+    using var conn = new SqlConnection(connStr);   // one connection for the whole scope
+    await conn.OpenAsync(ct);
+    await conn.ExecuteAsync("dbo.usp_ApproveLoan", new { LoanId = loanId },
+        commandType: CommandType.StoredProcedure);
+    scope.Complete();
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Isolation levels: <code>NOLOCK</code> and snapshot reads</h3>
+    <p>The isolation level decides what a query sees while another transaction is changing the same rows. SQL Server's default is READ COMMITTED: a reader sees only committed data, and with default settings it waits for a writer's lock to be released. <code>WITH (NOLOCK)</code> is the same as READ UNCOMMITTED. It doesn't wait for other transactions' row locks, and it reads whatever is there at that moment.</p>
+    <p class="why"><b>Why</b>A <code>NOLOCK</code> read can return a change that is rolled back a second later, so the screen shows a status or amount that never existed. That's a dirty read. Microsoft's documentation also warns that it can make a query see some rows twice or not at all, because other changes can move rows while the scan is running.</p>
+    <p>The usual fix for readers waiting on writers is the database option <code>READ_COMMITTED_SNAPSHOT</code> (RCSI). With it on, a READ COMMITTED query reads the last committed version of each row and doesn't wait. Your C# and your procedures stay the same.</p>
+    <figure class="viz" id="v-da-iso">
+      <div class="viz-bar"><span class="viz-label">Live model · session B reads a loan that session A is changing</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="How session B reads"><button type="button" data-m="nolock" aria-pressed="true">NOLOCK</button><button type="button" data-m="rc" aria-pressed="false">READ COMMITTED</button><button type="button" data-m="rcsi" aria-pressed="false">RCSI</button></div>
+          <button class="btn" type="button" id="da-play">Replay</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="da-row">
+          <div class="da-cell"><span>Loan 42, committed</span><b id="da-com">Pending</b></div>
+          <div class="da-cell" id="da-uncc"><span>Uncommitted change</span><b id="da-unc">none</b></div>
+          <div class="da-cell" id="da-lockc"><span>Lock on the row</span><b id="da-lock">none</b></div>
+        </div>
+        <ol class="da-steps" id="da-steps"></ol>
+        <div class="row-ctl" aria-live="polite"><span class="stat">B saw <b id="da-saw">Approved</b></span><span class="stat">B waited <b id="da-wait">0 s</b></span><span class="pill bad" id="da-verdict">Dirty read</span></div>
+      </div>
+      <p class="cap">Illustrative timing: A keeps its transaction open for about 3 seconds before rolling back. RCSI runs the same query text as READ COMMITTED; only the database option differs. Switch modes to replay the timeline.</p>
+    </figure>
+    <ul>
+      <li>Turn on RCSI with your DBA, and test first.<span class="wy"><b>Why</b>SQL Server then keeps the previous version of every changed row, which costs storage and some extra work on each write. Switching it on needs a moment when no other connection is using the database. Code that relied on a read being blocked, such as reading a balance and then updating it, can now read a value that is about to change.</span></li>
+      <li>Use SNAPSHOT isolation when one transaction must see a single consistent picture, such as a month-end report.<span class="wy"><b>Why</b>Under RCSI each statement sees its own moment, so two queries in one report can disagree if a loan settles between them. SNAPSHOT fixes the moment at the start of the transaction. If a SNAPSHOT transaction updates a row that another transaction changed after it started, it fails with error 3960 and has to be retried.</span></li>
+      <li>Remove <code>NOLOCK</code> hints from procedures once RCSI is on.<span class="wy"><b>Why</b>With RCSI, plain reads already stop waiting on writers. The hint then adds only the risk of uncommitted, missing or doubled rows.</span></li>
+    </ul>
+<pre><code class="sql">-- can return uncommitted values, or rows twice or not at all
+SELECT Status FROM dbo.Loans WITH (NOLOCK) WHERE Id = 42;
+
+-- READ COMMITTED readers get the last committed version and stop waiting on writers
+-- needs no other active connections; add WITH ROLLBACK IMMEDIATE to roll back other sessions' open transactions
+ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON;
+
+-- one consistent view for a whole transaction
+ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;
+SET TRANSACTION ISOLATION LEVEL SNAPSHOT;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Deadlocks: retry the whole transaction</h3>
+    <p>A deadlock happens when two transactions each hold a lock the other one needs. SQL Server detects the cycle, chooses one transaction as the victim, rolls it back and returns error 1205 to that caller. In C# it arrives as a <code>SqlException</code> with <code>Number == 1205</code>.</p>
+    <p class="why"><b>Why</b>The victim's whole transaction is undone, including the statements that had already succeeded. Retrying only the last statement would save half a change. Retry the whole unit of work, from opening the connection to the commit, two or three times with a short wait.</p>
+    <ul>
+      <li>Change tables in the same order everywhere, for example <code>Loans</code> before <code>Applicants</code>.<span class="wy"><b>Why</b>Two transactions that lock in the same order simply queue: the second waits for the first. In opposite orders each can grab one table and then wait for the other's, which is exactly a deadlock.</span></li>
+      <li>Keep transactions short, and index the columns your updates filter on.<span class="wy"><b>Why</b>Fewer locks held for less time means fewer chances to collide. An update without a useful index has to read, and lock, many more rows to find its own.</span></li>
+      <li>Cap the retries and log each deadlock.<span class="wy"><b>Why</b>A deadlock that happens every day points at a design problem, such as lock order or a missing index. Endless silent retries hide it and slow every request involved.</span></li>
+    </ul>
+<pre><code class="cs">for (int attempt = 1; ; attempt++)
+{
+    try
+    {
+        await ApproveLoanAsync(loanId, ct);   // opens, begins, runs every proc, commits
+        break;
+    }
+    catch (SqlException ex) when (ex.Number == 1205 &amp;&amp; attempt &lt; 3)
+    {
+        logger.LogWarning("Deadlock approving loan {LoanId}, attempt {Attempt}", loanId, attempt);
+        await Task.Delay(100 * attempt, ct);
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Stop lost updates with <code>rowversion</code></h3>
+    <p>Add a <code>rowversion</code> column. SQL Server gives it a new value every time the row changes. Read it with the row, send it back with the save, and update only when it still matches: <code>WHERE Id = @Id AND RowVersion = @RowVersion</code>. If no row was updated, someone else saved first. This is optimistic concurrency: nobody is locked out while editing, and the conflict is caught at save time.</p>
+    <p class="why"><b>Why</b>Without the check, the last save wins. Two loan officers open the same application. The first raises the amount and saves. The second changes only the purpose, but their screen still holds the old amount and writes it back. Nobody sees an error, and the first officer's change is gone. That's a lost update.</p>
+    <figure class="viz" id="v-da-rv">
+      <div class="viz-bar"><span class="viz-label">Live model · two officers edit application 1001</span>
+        <div class="seg" role="group" aria-label="How the save is written"><button type="button" data-m="lww" aria-pressed="true">Last save wins</button><button type="button" data-m="rv" aria-pressed="false">rowversion check</button></div>
+      </div>
+      <div class="viz-stage">
+        <ol class="da-steps" id="da-rv-steps"></ol>
+        <div class="da-row">
+          <div class="da-cell" id="da-rv-amtc"><span>Amount in the table</span><b id="da-rv-amt">$500,000</b></div>
+          <div class="da-cell"><span>Purpose</span><b id="da-rv-pur">Refinance</b></div>
+          <div class="da-cell"><span>RowVersion</span><b id="da-rv-ver">0x…0B12</b></div>
+        </div>
+        <div class="row-ctl" aria-live="polite"><span class="pill bad" id="da-rv-verdict">Lost update</span></div>
+      </div>
+      <p class="cap">O1 and O2 are the two officers. RowVersion values are illustrative and shortened. Real values are 8 bytes, unique in the database and always increasing, so the next one is rarely the old value plus one.</p>
+    </figure>
+    <ul>
+      <li>Return <code>@@ROWCOUNT</code> from the procedure in an output parameter.<span class="wy"><b>Why</b>Most procedures start with <code>SET NOCOUNT ON</code>, which makes <code>ExecuteNonQuery</code> return -1 instead of the row count. A C# check for 0 would then never fire, and conflicts would go unnoticed.</span></li>
+      <li>When it is 0, tell the user and reload the record. Don't retry automatically.<span class="wy"><b>Why</b>The other officer's change is real. Retrying with the stale copy overwrites it, which is the lost update all over again.</span></li>
+      <li>In EF Core, mark the property <code>[Timestamp]</code> and catch <code>DbUpdateConcurrencyException</code>.<span class="wy"><b>Why</b>EF Core adds the same <code>WHERE</code> check to its updates for you, so you get the protection without writing it, as long as the save goes through <code>SaveChanges</code>.</span></li>
+    </ul>
+<pre><code class="sql">ALTER TABLE dbo.Applications ADD RowVersion rowversion;
+
+-- inside dbo.usp_UpdateApplication
+UPDATE dbo.Applications
+SET    Amount = @Amount, Purpose = @Purpose
+WHERE  Id = @Id AND RowVersion = @RowVersion;
+
+SET @RowsAffected = @@ROWCOUNT;</code></pre>
+<pre><code class="cs">cmd.Parameters.Add("@RowVersion", SqlDbType.Binary, 8).Value = app.RowVersion;   // byte[] read with the row
+var rows = cmd.Parameters.Add("@RowsAffected", SqlDbType.Int);
+rows.Direction = ParameterDirection.Output;
+
+await cmd.ExecuteNonQueryAsync(ct);
+if ((int)rows.Value == 0)
+    throw new DBConcurrencyException("Application 1001 was changed by someone else. Reload and try again.");</code></pre>
+  </article>
+</section>
+
 <!-- ============ PERF ============ -->
 <section class="sec" id="perf">
   <div class="sec-head">
@@ -943,6 +1127,142 @@ static partial void LogRejected(ILogger logger, int loanId);
 [JsonSerializable(typeof(LoanDto))]
 internal partial class AppJsonContext : JsonSerializerContext { }
 string json = JsonSerializer.Serialize(dto, AppJsonContext.Default.LoanDto);</code></pre>
+  </article>
+</section>
+
+<!-- ============ CONCURRENCY ============ -->
+<section class="sec" id="concurrency">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Concurrency &amp; thread safety</h2>
+    <p>A web app or Windows service handles many requests at the same moment, often on different threads at once. When they share a value, the timing between them decides the result. That is a race condition: it hides in testing and shows up under load.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Lost updates: <code>count++</code> is three steps</h3>
+    <p><code>count++</code> reads the value, adds one to its own copy, then writes the copy back. Two threads can both read 10 and both write 11, so one increment disappears. That is a lost update. For a single number, use <code>Interlocked</code>: <code>Increment</code>, <code>Decrement</code>, <code>Add</code>, <code>Exchange</code> and <code>CompareExchange</code> each do the read, change and write as one atomic step that no other thread can split.</p>
+    <p class="why"><b>Why</b>The bug only appears when two threads hit the same line at the same instant, so it passes every test on your machine and then undercounts in production. Counters such as applications in progress or calls made to a valuation provider drift slowly, and nothing throws to tell you.</p>
+    <figure class="viz" id="v-cc-race">
+      <div class="viz-bar"><span class="viz-label">Live model · two threads, two increments each</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="How the counter is incremented"><button type="button" data-m="plus" aria-pressed="true">count++</button><button type="button" data-m="inter" aria-pressed="false">Interlocked</button><button type="button" data-m="lock" aria-pressed="false">lock</button></div>
+          <button class="btn" type="button" id="cc-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="cc-lanes">
+          <div class="box cc-th" id="cc-a"><b>Thread A</b><span class="cc-op" id="cc-a-op">ready</span><span class="cc-reg">copy <span id="cc-a-reg">&#8211;</span></span></div>
+          <div class="box cc-mem" id="cc-mem"><b>shared count</b><span class="cc-val" id="cc-mem-val">0</span></div>
+          <div class="box cc-th" id="cc-b"><b>Thread B</b><span class="cc-op" id="cc-b-op">ready</span><span class="cc-reg">copy <span id="cc-b-reg">&#8211;</span></span></div>
+        </div>
+        <div class="row-ctl"><span class="stat">Count <b id="cc-final">0</b></span><span class="stat">Expected <b>4</b></span><span class="pill" id="cc-lost">ready</span></div>
+        <div class="log cc-log" id="cc-log"></div>
+        <div class="codewrap"><pre><code class="cs" id="cc-code"></code></pre></div>
+      </div>
+      <p class="cap">Illustrative. Real threads switch at moments you can't predict, so the same code can lose nothing in one run and thousands of updates in the next. This model replays one fixed order so you can follow each step. Red lines are writes that wipe out the other thread's work.</p>
+    </figure>
+<pre><code class="cs">private int _inFlight;
+private long _feeCents;
+private int _peak;
+
+public void Start()  =&gt; Interlocked.Increment(ref _inFlight);
+public void Finish() =&gt; Interlocked.Decrement(ref _inFlight);
+
+// Interlocked.Add has integer overloads only, so keep money totals as cents
+public void AddFee(long cents) =&gt; Interlocked.Add(ref _feeCents, cents);
+
+// CompareExchange writes only if the value is still what we read; otherwise try again
+public void RecordPeak(int current)
+{
+    int seen;
+    do
+    {
+        seen = _peak;
+        if (current &lt;= seen) return;
+    }
+    while (Interlocked.CompareExchange(ref _peak, current, seen) != seen);
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>lock</code> when several values must change together <span class="ver">Lock: .NET 9</span></h3>
+    <p><code>Interlocked</code> protects one variable. When a rule ties several fields together, such as available plus reserved always equalling the facility limit, that rule is an invariant, and every read and change of those fields belongs inside the same <code>lock</code>. On .NET 9 with C# 13, make the lock object a <code>System.Threading.Lock</code>: the compiler sees the type and calls its <code>EnterScope</code> method instead of <code>Monitor.Enter</code>. That path is faster. <code>await</code> inside <code>lock</code> is a compile error (CS1996); for async code use <code>SemaphoreSlim</code>, covered in <a href="#async">Async</a>.</p>
+    <p class="why"><b>Why</b>Without the lock, another thread can look at the fields halfway through a change, for example after money has left available but before it has reached reserved, and act on a total that never really existed. Two loans could both be approved against the same remaining limit.</p>
+    <ul>
+      <li>Keep the locked block short: no database calls, HTTP calls or logging inside. <span class="wy"><b>Why</b>Every other thread that needs the lock queues until the block ends, so a slow call inside it slows every request.</span></li>
+      <li>Lock on a private field your class owns, never <code>this</code>, a <code>Type</code> or a string. <span class="wy"><b>Why</b>Other code can lock on those same objects, so unrelated work ends up waiting on your lock, or two locks taken in opposite orders deadlock.</span></li>
+      <li>Readers take the lock too. <span class="wy"><b>Why</b>A reader that skips it can still see the half-finished state the writer was protecting.</span></li>
+      <li>A lock only covers one process. <span class="wy"><b>Why</b>Two web servers or two copies of a service each have their own lock object, so a limit shared between them has to be enforced in the database, inside a transaction.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class FacilityLimit
+{
+    private readonly Lock _sync = new();     // before .NET 9: new object()
+    private decimal _available = 5_000_000m;
+    private decimal _reserved;
+
+    public bool TryReserve(decimal amount)
+    {
+        lock (_sync)
+        {
+            if (amount &gt; _available) return false;
+            _available -= amount;
+            _reserved += amount;
+            return true;
+        }
+    }
+
+    public (decimal Available, decimal Reserved) Snapshot()
+    {
+        lock (_sync) return (_available, _reserved);
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>ConcurrentDictionary</code>: the factory can run twice</h3>
+    <p><code>ConcurrentDictionary</code> makes each single call safe. <code>GetOrAdd</code> and <code>AddOrUpdate</code> run your factory delegate outside the dictionary's internal lock, so two threads that miss the same key at the same moment can both run it. Only one result is stored and both callers get that one, but the work happened twice. When the factory is expensive or must run once, store a <code>Lazy&lt;T&gt;</code>: extra wrappers may be created, but only the stored one's <code>Value</code> ever runs.</p>
+    <p class="why"><b>Why</b>If the factory loads a large fee schedule or calls an outside service, two requests arriving together pay for it twice. If it has a side effect, such as writing an audit row or sending a request, that happens twice too.</p>
+    <ul>
+      <li>Replace check-then-act with one call: <code>TryAdd</code>, <code>GetOrAdd</code>, <code>AddOrUpdate</code> or <code>TryUpdate</code>. <span class="wy"><b>Why</b><code>ContainsKey</code> followed by a write through the indexer is two separate calls, and another thread can add the key between them, so your write replaces theirs.</span></li>
+      <li><code>dict[key]++</code> is still a lost update. <span class="wy"><b>Why</b>It is a read through the indexer, then a separate write. Each call is safe on its own, but another thread can change the value between them.</span></li>
+      <li>Keep update factories free of side effects. <span class="wy"><b>Why</b><code>AddOrUpdate</code> retries the update factory if another thread changed the value first, so it can run more than once for one call.</span></li>
+    </ul>
+<pre><code class="cs">private readonly ConcurrentDictionary&lt;string, Lazy&lt;FeeSchedule&gt;&gt; _schedules = new();
+private readonly ConcurrentDictionary&lt;string, int&gt; _countByBroker = new();
+
+public FeeSchedule GetSchedule(string product) =&gt;
+    _schedules.GetOrAdd(product, p =&gt; new Lazy&lt;FeeSchedule&gt;(() =&gt; BuildSchedule(p))).Value;
+
+// race: another thread can act between each of these calls
+if (!_countByBroker.ContainsKey(broker)) _countByBroker[broker] = 0;
+_countByBroker[broker]++;
+
+// one call does the check and the change together
+_countByBroker.AddOrUpdate(broker, 1, (_, n) =&gt; n + 1);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Shared state in services and web apps <span class="ver">FrozenDictionary .NET 8</span></h3>
+    <p>Static fields, singletons and everything they hold are shared by every request or job in the process (lifetimes are covered in <a href="#plumbing">Plumbing</a>). <code>List&lt;T&gt;</code> and <code>Dictionary&lt;TKey, TValue&gt;</code> allow many readers at once, but they are not thread-safe while anyone writes. For data that is read constantly and changed rarely, such as rates or product codes, build a complete new copy and swap the reference instead of editing the shared one in place.</p>
+    <p class="why"><b>Why</b>Two requests adding to the same <code>List&lt;T&gt;</code> can lose items, throw confusing exceptions, or corrupt the list so that later reads fail. Testing one request at a time never shows it. Swapping a reference is a single atomic write, so every reader sees either the whole old table or the whole new one, never a half-built mix.</p>
+    <ul>
+      <li>Scoped services are per request; don't copy their data into a singleton. <span class="wy"><b>Why</b>Once it is in the singleton, every concurrent request can read and change it, and one customer's data can leak into another's response.</span></li>
+      <li>Let only one refresh run at a time, for example from a single background job. <span class="wy"><b>Why</b>Two refreshes running together can finish in either order, so a slow one that started first can finish last and replace newer data with older data.</span></li>
+      <li>For many small edits, use <code>ConcurrentDictionary</code>. <span class="wy"><b>Why</b>Rebuilding a whole frozen copy for every single change is slow; snapshots suit data that changes in batches.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class RateTable      // registered as a singleton
+{
+    // volatile: readers load the current reference instead of reusing a cached one
+    private volatile FrozenDictionary&lt;string, decimal&gt; _rates =
+        new Dictionary&lt;string, decimal&gt;().ToFrozenDictionary();
+
+    public decimal? Find(string code) =&gt;
+        _rates.TryGetValue(code, out var rate) ? rate : null;
+
+    // called by one background refresh: build the new table first, then swap
+    public void Replace(IEnumerable&lt;KeyValuePair&lt;string, decimal&gt;&gt; fresh) =&gt;
+        _rates = fresh.ToFrozenDictionary();
+}</code></pre>
   </article>
 </section>
 

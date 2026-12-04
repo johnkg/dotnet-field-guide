@@ -1,6 +1,6 @@
 # .NET Field Guide
 
-Static explainer site: 25 chapters of intermediate and advanced C# / .NET tips. Every tip has a
+Static explainer site: 27 chapters of intermediate and advanced C# / .NET tips. Every tip has a
 plain-language "Why", and the chapters include interactive models of what happens at runtime.
 
 Features: live models, a 3-question quiz per chapter, glossary tooltips (dotted words),
