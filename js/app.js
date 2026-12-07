@@ -2153,6 +2153,12 @@ function seg(root, attr, onPick) {
     paint();
   });
 
+  // backup restore (study tools) wrote new progress: reload it
+  document.addEventListener('dfg:restore', () => {
+    learned = new Set(store.get('learned', [])); answers = store.get('quiz', {});
+    $$('.quiz').forEach(q => q.dispatchEvent(new Event('repaint'))); refresh();
+  });
+
   // deep links: #tip-... opens and highlights that tip
   function jump() {
     const id = decodeURIComponent(location.hash.slice(1));
@@ -2258,6 +2264,7 @@ function seg(root, attr, onPick) {
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));
+  window.DFG_TERMS = TERMS;   // the glossary page in study tools lists these
   const SKIP = 'code,pre,a,button,h1,h2,h3,h4,h5,h6,.gl,.chip,.pill,.ver,kbd,label,output,svg,b';
   $$('main .sec').forEach(sec => {
     const used = new Set(), nodes = [];
@@ -2384,6 +2391,231 @@ function seg(root, attr, onPick) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ov.hidden ? open() : close(); }
     else if (e.key === '/' && ov.hidden && !/^(input|textarea|select)$/i.test(document.activeElement.tagName)) { e.preventDefault(); open(); }
     else if (e.key === 'Escape' && !ov.hidden) close();
+  });
+})();
+
+/* ---------- study tools: review quiz, glossary page, cheat sheet, backup ---------- */
+(() => {
+  const study = $('#study'); if (!study) return;
+  const inFrame = (() => { try { return window.top !== window; } catch (e) { return true; } })();
+  const QZ = window.QUIZ || {};
+  const TERMS = (window.DFG_TERMS || []).slice().sort((a, b) => a[0].localeCompare(b[0], 'en', { sensitivity: 'base' }));
+  const secs = $$('main .sec');
+  const chap = s => $('h2', s).textContent.trim();
+  const titleOf = h => [...h.childNodes].filter(n => !(n.nodeType === 1 && (n.classList.contains('ver') || n.classList.contains('tip-tools')))).map(n => n.textContent).join('').trim();
+  const whyOf = t => {
+    const w = $('p.why', t) || $('.wy', t); if (!w) return '';
+    const s = w.textContent.replace(/^Why\s*/, '').replace(/\s+/g, ' ').trim();
+    const m = s.match(/^.{40,}?[.!?](?=\s|$)/);
+    return m ? m[0] : s;
+  };
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const readJSON = (k, d) => { try { const v = localStorage.getItem('dfg.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+
+  const row = document.createElement('div');
+  row.className = 'st-row';
+  row.innerHTML = '<span class="st-lbl">Study tools</span>' +
+    '<button type="button" class="btn ghost" data-st="review">Review quiz</button>' +
+    '<button type="button" class="btn ghost" data-st="glossary">Glossary</button>' +
+    '<button type="button" class="btn ghost" data-st="cheat">Cheat sheet</button>' +
+    '<button type="button" class="btn ghost" data-st="backup">Back up progress</button>';
+  study.appendChild(row);
+
+  // one shared panel for all four tools
+  const ov = document.createElement('div');
+  ov.className = 'overlay st-ov'; ov.hidden = true;
+  ov.innerHTML = '<div class="st-box" role="dialog" aria-modal="true" aria-labelledby="st-title"><div class="st-head"><h2 id="st-title"></h2><button type="button" class="st-x" aria-label="Close">Close</button></div><div class="st-body" id="st-body"></div></div>';
+  document.body.appendChild(ov);
+  const box = $('.st-box', ov), title = $('#st-title', ov), body = $('#st-body', ov);
+  let mode = '', lastFocus = null;
+  function open(m, t) {
+    if (ov.hidden) lastFocus = document.activeElement;
+    mode = m; title.textContent = t; box.className = 'st-box m-' + m;
+    ov.hidden = false; body.scrollTop = 0;
+    document.body.classList.toggle('st-print', m === 'cheat');
+  }
+  function close(refocus = true) {
+    ov.hidden = true; mode = '';
+    document.body.classList.remove('st-print');
+    if (refocus && lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  }
+  // jump to an element inside a chapter, even when the level filter or "hide learned" hides it
+  function reveal(el, instant) {
+    close(false);
+    const sec = el.closest('.sec'); if (sec) sec.hidden = false;
+    const tip = el.closest('.tip'); if (tip) tip.hidden = false;
+    el.scrollIntoView({ block: el.classList.contains('sec') ? 'start' : 'center', behavior: instant || RM ? 'instant' : 'smooth' });
+    return el;
+  }
+  $('.st-x', ov).addEventListener('click', () => close());
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) close(); });
+  row.addEventListener('click', e => {
+    const b = e.target.closest('[data-st]'); if (!b) return;
+    ({ review: () => review('studied'), glossary, cheat, backup })[b.dataset.st]();
+    $('.st-x', ov).focus();
+  });
+
+  /* --- review quiz: 10 shuffled questions from chapters you have studied --- */
+  let rv = null;
+  function review(scope) {
+    const answered = readJSON('quiz', {});
+    const withQuiz = secs.filter(s => QZ[s.id] && QZ[s.id].length);
+    const studied = withQuiz.filter(s => $('.tip.learned', s) || Object.keys(answered).some(k => k.startsWith(s.id + ':')));
+    const from = scope === 'all' || !studied.length ? withQuiz : studied;
+    const qs = shuffle(from.flatMap(s => QZ[s.id].map(q => ({ ...q, sec: s })))).slice(0, 10)
+      .map(q => ({ ...q, order: shuffle(q.options.map((_, j) => j)) }));
+    rv = { qs, i: 0, score: 0, wrong: [], note: scope === 'all' ? 'Questions from every chapter.'
+      : studied.length ? `Questions from the ${studied.length} chapter${studied.length > 1 ? 's' : ''} you have studied (a tip marked learned or a quiz answered).`
+      : 'You have not studied a chapter yet (no tip marked learned, no quiz answered), so these come from every chapter.' };
+    open('review', 'Review quiz'); paintReview();
+  }
+  function paintReview() {
+    const { qs, i, score, note } = rv;
+    if (i >= qs.length) {
+      const redo = [...new Set(rv.wrong)];
+      body.innerHTML = `<p class="st-note">${esc(note)}</p><div class="st-done"><span class="stat">Score <b>${score} / ${qs.length}</b></span>` +
+        (redo.length ? `<p>Worth rereading:</p><ul class="st-redo">${redo.map(s => `<li><a href="#${s.id}" data-go="${s.id}">${esc(chap(s))}</a></li>`).join('')}</ul>` : '<p>All right. Nothing to reread.</p>') +
+        '<div class="st-acts"><button type="button" class="btn" data-rv="studied">New round</button><button type="button" class="btn ghost" data-rv="all">Round from every chapter</button></div></div>';
+      return;
+    }
+    const q = qs[i];
+    body.innerHTML = `<p class="st-note">${esc(note)}</p><div class="st-prog"><span>Question ${i + 1} of ${qs.length}</span><span class="st-sc">Score ${score}</span></div>` +
+      `<fieldset class="qz-q"><legend>${esc(q.q)}</legend><div class="qz-opts">${q.order.map(j => `<button type="button" class="qz-opt" data-j="${j}">${esc(q.options[j])}</button>`).join('')}</div><p class="qz-why" hidden></p></fieldset>` +
+      `<div class="st-acts"><span class="st-from">From <a href="#${q.sec.id}" data-go="${q.sec.id}">${esc(chap(q.sec))}</a></span><button type="button" class="btn" data-rv="next" hidden>${i + 1 < qs.length ? 'Next question' : 'See score'}</button></div>`;
+  }
+
+  /* --- glossary page: every term, filterable, with a link to its first use --- */
+  function glossary() {
+    open('glossary', 'Glossary');
+    body.innerHTML = `<input class="field st-filter" type="search" placeholder="Filter ${TERMS.length} terms" aria-label="Filter terms" autocomplete="off" spellcheck="false"><p class="st-note st-count"></p><dl class="st-gl"></dl>`;
+    const firstUse = new Map();
+    $$('main .gl[data-k]').forEach(el => { if (!firstUse.has(el.dataset.k)) firstUse.set(el.dataset.k, el); });
+    const list = $('.st-gl', body), count = $('.st-count', body), f = $('.st-filter', body);
+    const paint = () => {
+      const w = f.value.toLowerCase().trim();
+      const hits = TERMS.map((t, i) => [t, i]).filter(([t]) => !w || t[0].toLowerCase().includes(w) || t[2].toLowerCase().includes(w));
+      count.textContent = w ? `${hits.length} of ${TERMS.length} terms` : `${TERMS.length} terms. The dotted words in the chapters use these definitions.`;
+      list.innerHTML = hits.map(([t, i]) => {
+        const el = firstUse.get(t[0]), sec = el && el.closest('.sec');
+        return `<div><dt>${esc(t[0])}</dt><dd>${esc(t[2])}${sec ? ` <a href="#${sec.id}" data-gi="${i}" class="st-use">First used in ${esc(chap(sec))}</a>` : ''}</dd></div>`;
+      }).join('') || '<p class="st-note">No term matches.</p>';
+    };
+    list._first = firstUse;
+    f.addEventListener('input', paint); paint(); setTimeout(() => f.focus(), 0);
+  }
+
+  /* --- cheat sheet: one line per tip, ready to print --- */
+  function cheat() {
+    open('cheat', 'Cheat sheet');
+    body.innerHTML = '<div class="st-cs-ctl"><label class="chk"><input type="checkbox" id="st-cs-why"> Add each tip’s Why (about 2 pages)</label><label class="chk"><input type="checkbox" id="st-cs-skip"> Leave out learned tips</label><button type="button" class="btn" id="st-cs-print">Print</button></div>' +
+      `<p class="st-note st-cs-note">${inFrame ? 'The claude.ai viewer may block printing. If nothing happens, open <code>index.html</code> from the project folder and print from there.' : 'Titles only fit one A4 page. Print uses your browser’s print dialog; choose Save as PDF to keep a file.'}</p><div class="st-cheat"></div>`;
+    const why = $('#st-cs-why', body), skip = $('#st-cs-skip', body), out = $('.st-cheat', body);
+    const paint = () => {
+      out.classList.toggle('with-why', why.checked);
+      out.innerHTML = '<p class="st-cs-title">C# &amp; .NET Field Guide: cheat sheet</p>' + secs.map(s => {
+        const ts = $$('.tip', s).filter(t => !(skip.checked && t.classList.contains('learned')));
+        if (!ts.length) return '';
+        return `<section><h3>${esc(chap(s))}</h3><ul>${ts.map(t => {
+          const h = $('h3', t), w = why.checked ? whyOf(t) : '';
+          return `<li><b>${esc(h ? titleOf(h) : chap(s))}</b>${w ? ` <span>${esc(w)}</span>` : ''}</li>`;
+        }).join('')}</ul></section>`;
+      }).join('');
+    };
+    why.addEventListener('change', paint); skip.addEventListener('change', paint);
+    $('#st-cs-print', body).addEventListener('click', () => { try { window.print(); } catch (e) { /* blocked by the viewer: the note says what to do */ } });
+    paint();
+  }
+
+  /* --- backup: progress lives in one browser, so copy it out and paste it back --- */
+  function backup() {
+    open('backup', 'Back up progress');
+    const learned = readJSON('learned', []), quiz = readJSON('quiz', {});
+    const data = JSON.stringify({ app: 'dotnet-field-guide', v: 1, saved: new Date().toLocaleDateString('en-CA'), learned, quiz });
+    body.innerHTML = `<p class="st-note">Progress is saved in this browser only. Another PC, another browser or clearing site data starts from zero. Keep this backup text somewhere safe (a note, an email to yourself) and paste it in on the other browser.</p>
+      <h3 class="st-h">Your backup <small>${plural(learned.length, 'tip')} learned, ${plural(Object.keys(quiz).length, 'quiz answer')}</small></h3>
+      <textarea class="field st-ta" id="st-out" readonly rows="4" aria-label="Backup text">${esc(data)}</textarea>
+      <div class="st-acts"><button type="button" class="btn" id="st-copy">Copy backup</button>${inFrame ? '' : '<button type="button" class="btn ghost" id="st-dl">Download .json</button>'}</div>
+      <h3 class="st-h">Restore from a backup</h3>
+      <textarea class="field st-ta" id="st-in" rows="4" placeholder="Paste backup text here" aria-label="Backup text to restore"></textarea>
+      <div class="st-acts"><label class="btn ghost st-file">Open .json file<input type="file" id="st-file" accept=".json,application/json"></label><button type="button" class="btn" data-restore="merge">Merge with mine</button><button type="button" class="btn ghost" data-restore="replace">Replace mine</button></div>
+      <p class="st-msg" id="st-msg" role="status"></p>`;
+    const outTa = $('#st-out', body), inTa = $('#st-in', body), msg = $('#st-msg', body);
+    $('#st-copy', body).addEventListener('click', e => copyText(outTa.value, e.currentTarget, outTa));
+    const dl = $('#st-dl', body);
+    if (dl) dl.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([outTa.value], { type: 'application/json' }));
+      a.download = 'dotnet-field-guide-progress.json'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    $('#st-file', body).addEventListener('change', e => {
+      const file = e.target.files[0]; if (!file) return;
+      file.text().then(t => { inTa.value = t; msg.className = 'st-msg'; msg.textContent = `Loaded ${file.name}. Choose Merge or Replace.`; });
+    });
+    let armed = 0;
+    body.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', () => {
+      const say = (t, ok) => { msg.className = 'st-msg ' + (ok ? 'ok' : 'no'); msg.textContent = t; };
+      let d;
+      try { d = JSON.parse(inTa.value); } catch (e) { return say('That is not valid backup text. Paste the whole text, from { to }.', false); }
+      const okShape = d && d.app === 'dotnet-field-guide' && Array.isArray(d.learned) && d.learned.every(x => typeof x === 'string') &&
+        d.quiz && typeof d.quiz === 'object' && Object.values(d.quiz).every(x => Number.isInteger(x));
+      if (!okShape) return say('That text is not a backup from this guide.', false);
+      const replace = b.dataset.restore === 'replace';
+      if (replace && armed !== b) { armed = b; b.textContent = 'Click again to replace'; setTimeout(() => { if (armed === b) { armed = 0; b.textContent = 'Replace mine'; } }, 3000); return; }
+      armed = 0; b.textContent = replace ? 'Replace mine' : 'Merge with mine';
+      const known = new Set($$('main .tip').map(t => t.id));
+      const mine = replace ? [] : readJSON('learned', []);
+      const learned = [...new Set([...mine, ...d.learned.filter(id => known.has(id))])];
+      const quiz = replace ? { ...d.quiz } : { ...d.quiz, ...readJSON('quiz', {}) };
+      try {
+        localStorage.setItem('dfg.learned', JSON.stringify(learned));
+        localStorage.setItem('dfg.quiz', JSON.stringify(quiz));
+        if (localStorage.getItem('dfg.learned') !== JSON.stringify(learned)) throw new Error('not saved');
+      } catch (e) { return say('This browser blocks saved data for this page, so the backup cannot be restored here.', false); }
+      document.dispatchEvent(new Event('dfg:restore'));
+      const skipped = d.learned.length - d.learned.filter(id => known.has(id)).length;
+      say(`Restored: ${plural(learned.length, 'tip')} learned, ${plural(Object.keys(quiz).length, 'quiz answer')}.` + (skipped ? ` Skipped ${plural(skipped, 'tip')} from the backup that no longer exist here (renamed or removed).` : ''), true);
+      outTa.value = JSON.stringify({ app: 'dotnet-field-guide', v: 1, saved: new Date().toLocaleDateString('en-CA'), learned, quiz });
+    }));
+  }
+
+  // clicks inside the panel
+  body.addEventListener('click', e => {
+    const go = e.target.closest('[data-go]');
+    if (go) { e.preventDefault(); const s = document.getElementById(go.dataset.go); if (s) reveal(s); return; }
+    const use = e.target.closest('.st-use');
+    if (use) {
+      e.preventDefault();
+      const el = $('.st-gl', body)._first.get(TERMS[+use.dataset.gi][0]);
+      if (el) {
+        reveal(el, true);
+        // any scroll hides the tooltip (the nav highlight may scroll too), so show it once scrolling settles
+        let t = 0;
+        const done = () => { removeEventListener('scroll', wait); el.focus({ preventScroll: true }); el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); };
+        const wait = () => { clearTimeout(t); t = setTimeout(done, 150); };
+        addEventListener('scroll', wait, { passive: true }); wait();
+      }
+      return;
+    }
+    if (mode !== 'review' || !rv) return;
+    const opt = e.target.closest('.qz-opt');
+    if (opt && !opt.disabled) {
+      const q = rv.qs[rv.i], ok = +opt.dataset.j === q.answer;
+      if (ok) rv.score++; else rv.wrong.push(q.sec);
+      $$('.qz-opt', body).forEach(b => { b.disabled = true; if (+b.dataset.j === q.answer) b.classList.add('right'); else if (b === opt) b.classList.add('wrong'); });
+      const w = $('.qz-why', body); w.hidden = false; w.className = 'qz-why ' + (ok ? 'ok' : 'no');
+      w.innerHTML = `<b>${ok ? 'Right' : 'Not quite'}</b>${esc(q.why)}`;
+      $('.st-sc', body).textContent = 'Score ' + rv.score;
+      const nx = $('[data-rv="next"]', body); nx.hidden = false; nx.focus();
+      return;
+    }
+    const rb = e.target.closest('[data-rv]');
+    if (rb) {
+      if (rb.dataset.rv === 'next') { rv.i++; paintReview(); const f = $('.qz-opt, [data-rv]', body); if (f) f.focus(); }
+      else { review(rb.dataset.rv); $('.st-x', ov).focus(); }
+    }
   });
 })();
 

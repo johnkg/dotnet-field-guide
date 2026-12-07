@@ -24,7 +24,7 @@ Published copy: https://claude.ai/artifact/18eZoTTXh1uZUREK398YQG (private artif
 | `index.html` | All content: hero, sticky chapter nav (search button + 6 groups: Intermediate, Advanced, Reliability, Web APIs, Your stack, Toolbox), 27 `<section class="sec">` chapters, each tip an `<article class="tip">` |
 | `css/styles.css` | Base reset, theme tokens (light + dark), layout, one CSS block per live model, search overlay, glossary tooltip, study bar, quiz |
 | `js/quizzes.js` | `QUIZ['<section id>'] = [{ q, options[4], answer, why }]`, 3 questions per chapter. Loaded before `app.js` |
-| `js/app.js` | One IIFE: C#/XML/SQL highlighters, copy buttons, `seg()` toggle helper, one block per live model, learning tools (tip ids, learned, level filter, links, quizzes), glossary (`TERMS`), search, nav highlight |
+| `js/app.js` | One IIFE: C#/XML/SQL highlighters, copy buttons, `seg()` toggle helper, one block per live model, learning tools (tip ids, learned, level filter, links, quizzes), glossary (`TERMS`, exposed as `window.DFG_TERMS`), search, study tools (review quiz, glossary page, cheat sheet, backup), nav highlight |
 | `tools/build-artifact.js` | Inlines css + js into one file for the claude.ai artifact |
 
 No build step, no dependencies. Only external resource is Google Fonts (with system fallbacks).
@@ -43,6 +43,9 @@ Open `index.html` directly in a browser.
 - Every chapter gets 3 quiz questions in `js/quizzes.js`, each with a `why`. Vary the correct index.
 - Chapter badge (`lvl int` / `lvl adv` / `lvl tool`) drives the level filter; Toolbox chapters always show.
 - Learner state lives in `localStorage` keys `dfg.learned`, `dfg.quiz`, `dfg.level`, `dfg.hideLearned` (per browser only).
+  The Backup tool exports/imports `learned` + `quiz` as JSON (`app: 'dotnet-field-guide'`), then fires `dfg:restore` so the page repaints.
+- Study tools read the page itself: the cheat sheet takes each tip's `<h3>` and the first sentence of its Why,
+  and the review quiz uses `QUIZ`. New chapters need no extra wiring.
 - Prefix ids and CSS classes of a new live model with the chapter's short prefix (e.g. `ex-`, `mw-`) to avoid clashes.
 - Add a version tag `<span class="ver">C# 12</span>` where a feature arrived.
 - Fact-check new claims and code samples before adding (a fresh-eye subagent review worked well).
@@ -58,7 +61,7 @@ Open `index.html` directly in a browser.
 
 - Tokens live at the top of `css/styles.css` on `:root`, redefined in both dark blocks
   (`prefers-color-scheme` guarded by `:not([data-theme="light"])`, and `[data-theme="dark"]`).
-  Never use a literal colour in a component rule.
+  Never use a literal colour in a component rule. Exception: the cheat sheet's `@media print` block prints black on white.
 - Fonts: Bricolage Grotesque (display), IBM Plex Sans (body), JetBrains Mono (code).
 - Must work at ~400px phone width; respect `prefers-reduced-motion` (the `sleep()` helper returns instantly).
 
