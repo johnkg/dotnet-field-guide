@@ -760,6 +760,105 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
   body.st-print .st-cheat li span{color:#333}
   @page{size:A4;margin:10mm}
 }
+
+/* ===== secapi chapters ===== */
+/* CSRF forged post (security) */
+.sc-cast{display:flex;align-items:stretch;gap:8px;min-width:0}
+.sc-cast .box{flex:1 1 0;min-width:0;overflow-wrap:anywhere;transition:background .2s,border-color .2s}
+.sc-arrow{align-self:center;color:var(--muted);font:600 1.1rem/1 var(--f-mono)}
+.box.sc-hurt{background:var(--bad-soft);border-color:var(--bad)}
+.sc-req .sc-hit{background:var(--bad-soft);color:var(--bad);border-radius:3px;padding:0 2px}
+.sc-req .sc-miss{color:var(--good);font-style:italic}
+.sc-steps{margin:0;padding-left:1.5em;display:grid;gap:6px;font-size:.92rem;min-height:7.5em}
+.sc-steps li::marker{font:600 .8rem var(--f-mono);color:var(--muted)}
+.sc-steps li.sc-bad{color:var(--bad)}
+.sc-steps li.sc-good{color:var(--good)}
+#sc-why{font-family:var(--f-body);font-size:.88rem;line-height:1.45;flex:1 1 240px;min-width:0}
+@media (max-width:560px){.sc-cast{flex-direction:column}.sc-arrow{transform:rotate(90deg)}}
+
+/* offset vs keyset paging (apidesign) */
+.ap-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ap-col{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);display:grid;gap:8px;align-content:start;min-width:0}
+.ap-h{font:600 .72rem/1.2 var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.ap-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
+.ap-wait{font:500 .78rem var(--f-mono);color:var(--muted)}
+.chip.ap-dup{--c:var(--bad);--cs:var(--bad-soft)}
+.chip.ap-skip{--c:var(--bad);--cs:var(--surface);border-style:dashed}
+.chip.ap-gone{opacity:.4;text-decoration:line-through}
+#ap-note{font-family:var(--f-body);font-size:.88rem}
+@media (max-width:640px){.ap-cols{grid-template-columns:minmax(0,1fr)}}
+
+/* ===== legacy chapters ===== */
+/* ---------- webforms: page lifecycle ---------- */
+.wf-stages{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center}
+.wf-st{display:flex;align-items:center;gap:6px;min-width:0}
+.wf-st:not(:last-child)::after{content:"→";color:var(--muted);font:12px var(--f-mono)}
+.wf-st button{display:grid;gap:3px;justify-items:start;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer;font:600 12px/1.2 var(--f-mono);transition:background-color .2s,border-color .2s,opacity .2s}
+.wf-st button small{font:500 10.5px/1 var(--f-mono);color:var(--good)}
+.wf-st button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wf-st.wf-skip button{opacity:.5;border-style:dashed}
+.wf-st.wf-skip button small{color:var(--muted)}
+.wf-st.wf-sel button{border-color:var(--accent);background:var(--accent-soft)}
+.wf-st.wf-cur button{border-color:var(--amber);background:var(--amber-soft)}
+.wf-note{margin:0;min-height:3.2em;padding:9px 12px;border-left:3px solid var(--accent);border-radius:6px;background:var(--sunk);font-size:.92rem;line-height:1.45}
+.wf-note b{font-family:var(--f-mono);margin-right:6px}
+.cost .bar i.wf-teal{background:var(--teal)}
+
+/* ---------- cominterop: COM object count ---------- */
+.ci-chart{display:grid;grid-template-columns:repeat(60,minmax(0,1fr));gap:1px;align-items:end;height:150px;padding:6px 4px 0;border-bottom:1.5px solid var(--line);background:var(--sunk);border-radius:8px 8px 0 0}
+.ci-col{display:flex;flex-direction:column;justify-content:flex-end;height:100%;min-width:0}
+.ci-col i{display:block;width:100%;transition:height .25s ease}
+.ci-fly{background:var(--accent);border-radius:2px 2px 0 0}
+.ci-leak{background:var(--bad)}
+.ci-col.ci-gc{box-shadow:inset 2px 0 0 var(--teal)}
+.ci-col.ci-future i{height:0}
+.ci-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font:12px var(--f-mono);color:var(--muted)}
+.ci-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.ci-k-fly{background:var(--accent)}
+.ci-k-leak{background:var(--bad)}
+.ci-k-gc{background:var(--teal)}
+@media (prefers-reduced-motion: reduce){.wf-st button,.ci-col i{transition:none}}
+
+#ci-verdict{white-space:normal}
+
+/* ===== generics chapters ===== */
+/* generics: reflection cost bars */
+#v-gn-cost .gn-lbl{min-width:0;color:var(--ink)}
+#v-gn-cost .gn-lbl small{display:block;color:var(--muted);font-size:11px;white-space:normal}
+#v-gn-cost .gn-x{font-variant-numeric:tabular-nums;color:var(--ink);text-align:right}
+#v-gn-cost .gn-stats{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:12px}
+@media (max-width:520px){#v-gn-cost .gn-x{text-align:left}}
+
+#v-gn-cost .viz-label code{text-transform:none}
+
+/* ===== text chapters ===== */
+/* strings: += vs StringBuilder */
+.tx-len{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tx-len input{width:min(240px,60vw)}
+.tx-num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tx-chart{overflow-x:auto}
+.tx-chart svg{display:block;width:100%;min-width:320px;height:auto}
+.tx-chart .tx-grid{stroke:var(--line);stroke-width:1}
+.tx-chart .tx-lbl{fill:var(--muted);font:11px var(--f-mono)}
+.tx-chart .tx-bad{fill:none;stroke:var(--bad);stroke-width:2.5}
+.tx-chart .tx-good{fill:none;stroke:var(--good);stroke-width:2.5}
+.tx-chart .tx-cur{stroke:var(--accent);stroke-width:1;stroke-dasharray:2 3}
+.tx-chart .tx-dot-bad{fill:var(--bad)}
+.tx-chart .tx-dot-good{fill:var(--good)}
+
+/* streams: memory over time */
+.io-pre{align-items:center}
+.io-pre button[aria-pressed="true"]{color:var(--ink);border-color:var(--accent);background:var(--accent-soft)}
+.io-pre span{border:0;background:none;padding-left:0}
+.io-chart{overflow-x:auto}
+.io-chart svg{display:block;width:100%;min-width:320px;height:auto}
+.io-chart .io-grid{stroke:var(--line);stroke-width:1}
+.io-chart .io-lbl{fill:var(--muted);font:11px var(--f-mono)}
+.io-chart .io-bad{fill:none;stroke:var(--bad);stroke-width:2.5}
+.io-chart .io-good{fill:none;stroke:var(--good);stroke-width:2.5}
+.io-chart .io-ghost{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 4;opacity:.6}
+.io-chart .io-bad-dot{fill:var(--bad)}
+.io-chart .io-good-dot{fill:var(--good)}
 </style>
 
 <div class="wrap">
@@ -788,6 +887,7 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
     <li><a href="#async">Async</a></li>
     <li><a href="#plumbing">App plumbing</a></li>
     <li><a href="#money">Money &amp; dates</a></li>
+    <li><a href="#strings">Strings &amp; text</a></li>
     <li><a href="#sqlsafety">SQL safety</a></li>
     <li><a href="#dataaccess">Data access &amp; transactions</a></li>
   </ul>
@@ -795,8 +895,10 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
   <ul>
     <li><a href="#perf">Performance</a></li>
     <li><a href="#generators">Source generators</a></li>
+    <li><a href="#generics">Generics &amp; reflection</a></li>
     <li><a href="#concurrency">Concurrency &amp; thread safety</a></li>
     <li><a href="#channels">Channels</a></li>
+    <li><a href="#streams">Streams &amp; files</a></li>
     <li><a href="#efcore">EF Core</a></li>
     <li><a href="#resilience">Resilience</a></li>
     <li><a href="#build">Build &amp; tooling</a></li>
@@ -813,6 +915,8 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
     <li><a href="#caching">Caching</a></li>
     <li><a href="#config">Configuration layers</a></li>
     <li><a href="#observability">Observability</a></li>
+    <li><a href="#security">Security &amp; auth</a></li>
+    <li><a href="#apidesign">API design</a></li>
   </ul>
   <h4>Your stack</h4>
   <ul>
@@ -820,6 +924,8 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
     <li><a href="#serialization">JSON &amp; XML</a></li>
     <li><a href="#regex">Regex safety</a></li>
     <li><a href="#vb">VB.NET notes</a></li>
+    <li><a href="#webforms">WebForms survival</a></li>
+    <li><a href="#cominterop">COM &amp; classic ASP interop</a></li>
   </ul>
   <h4>Toolbox</h4>
   <ul>
@@ -1481,6 +1587,103 @@ bool isNsw = string.Equals(state, "nsw", StringComparison.OrdinalIgnoreCase);</c
   </article>
 </section>
 
+<!-- ============ STRINGS ============ -->
+<section class="sec" id="strings">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Strings &amp; text</h2>
+    <p>A .NET string never changes once it is made, and text has to survive files, databases and other systems. These tips cover building strings cheaply, comparing them on purpose and keeping accented names intact.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Strings are immutable: <code>+=</code> in a loop copies everything</h3>
+    <p>A string is immutable: once it exists, its characters never change. So <code>s += x</code> makes a brand-new string and copies all of <code>s</code> plus <code>x</code> into it. In a loop, every pass copies everything built so far, and the total work grows with the square of the number of parts. <code>StringBuilder</code> keeps a growable buffer, copies each part in once, and makes the final string once in <code>ToString()</code>.</p>
+    <p class="why"><b>Why</b>Joining 10,000 loan references of 20 characters with <code>+=</code> copies about 2 GB of memory and leaves 10,000 throwaway strings behind. Once the text passes about 42,500 characters, every new copy lands on the Large Object Heap. The page gets slow and the garbage collector has to stop and clean up after it.</p>
+<pre><code class="cs">string refs = "";
+foreach (var loan in loans)
+    refs += loan.Reference + ",";            // copies the whole string so far, every pass
+
+var sb = new StringBuilder();
+foreach (var loan in loans)
+    sb.Append(loan.Reference).Append(',');   // copies only the new part
+string refs2 = sb.ToString();</code></pre>
+    <figure class="viz" id="v-tx-concat">
+      <div class="viz-bar"><span class="viz-label">Live model · join N loan references of 20 characters</span>
+        <div class="presets" id="tx-pre"><button type="button" data-n="10">10</button><button type="button" data-n="100">100</button><button type="button" data-n="1000">1,000</button><button type="button" data-n="10000">10,000</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl">
+          <label for="tx-n" class="tx-len">N = <output id="tx-n-out" class="mono">1,000</output><input type="range" id="tx-n" min="0" max="9" step="1" value="6"></label>
+          <span class="pill" id="tx-ratio"></span>
+        </div>
+        <div class="cost" id="tx-cost"></div>
+        <div class="tbl"><table><thead><tr><th>Approach</th><th>Bytes copied</th><th>Allocations</th><th>On the Large Object Heap</th></tr></thead><tbody id="tx-body"></tbody></table></div>
+        <div class="tx-chart"><svg id="tx-svg" viewBox="0 0 600 220" role="img" aria-label="Bytes copied against N for += and StringBuilder"></svg></div>
+      </div>
+      <p class="cap">Illustrative but proportional: each character is 2 bytes, <code>+=</code> copies 20 &times; i characters on pass i, and <code>StringBuilder</code> copies each part once into its chunks and once more in <code>ToString()</code>. Object headers are left out. The red curve bends upward because the cost grows with N&sup2;; the green line stays close to zero.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Plain <code>+</code> and <code>$"…"</code> are fine for a few pieces <span class="ver">handlers C# 10 · .NET 6</span></h3>
+    <p>Joining a fixed number of pieces in one expression makes one new string: the compiler turns <code>a + b + c</code> into a single <code>string.Concat</code> call. Since C# 10 on .NET 6, an interpolated string such as <code>$"{loan.Id}: {loan.Amount:N2}"</code> is built by an interpolated string handler that writes each piece straight into a buffer, without boxing the numbers. <code>string.Create(CultureInfo.InvariantCulture, $"…")</code> does the same with a fixed culture. For a list of items, use <code>string.Join</code>, which puts the separator between items only.</p>
+    <p class="why"><b>Why</b>Swapping a one-line <code>$"…"</code> for a <code>StringBuilder</code> adds code and saves nothing, because there is no loop to repeat the copying. A hand-written loop with a separator usually leaves a stray comma at the end, and cutting it off makes yet another copy.</p>
+<pre><code class="cs">string label = "Loan " + loan.Id + " for " + applicant.Name;      // one string.Concat call
+string line  = $"{loan.Id}: {loan.Amount:N2}";                    // C# 10+: no boxing, one string
+string csv   = string.Create(CultureInfo.InvariantCulture, $"{loan.Id},{loan.Amount}");
+
+string ids  = string.Join(",", loans.Select(l => l.Id));          // "101,102,103", no trailing comma
+string code = string.Concat(parts);                               // join with no separator</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Compare keys ordinally, check blanks with <code>IsNullOrWhiteSpace</code></h3>
+    <p>For codes, keys, file names and anything a program reads, compare the raw characters with <code>StringComparison.Ordinal</code> or <code>OrdinalIgnoreCase</code>. Culture rules belong to text people read, which the <a href="#money">money chapter</a> covers. Several common methods choose a comparison for you, and they do not all choose the same one, so pass it every time.</p>
+    <p class="why"><b>Why</b>A lookup that matches on your PC can miss on a server with different settings, and only for some inputs, so the bug slips past testing and shows up as a missing record in production.</p>
+    <ul>
+      <li>Give a <code>Dictionary</code> or <code>HashSet</code> of codes a <code>StringComparer</code>, such as <code>StringComparer.OrdinalIgnoreCase</code>. <span class="wy"><b>Why</b>Without one, "NSW" and "nsw" are two different keys, and a lookup with what the user typed finds nothing.</span></li>
+      <li><code>StartsWith(string)</code>, <code>EndsWith(string)</code>, <code>IndexOf(string)</code> and <code>string.Compare</code> use the current culture by default, while <code>==</code>, <code>Equals</code> and <code>Contains(string)</code> are ordinal. <span class="wy"><b>Why</b>On .NET 5 and later, <code>"line1\r\nline2".IndexOf("\n")</code> returns -1, because culture rules treat <code>\r\n</code> as one unit. With <code>StringComparison.Ordinal</code> it finds the <code>\n</code>.</span></li>
+      <li>Use <code>string.IsNullOrWhiteSpace</code> for required text. <span class="wy"><b>Why</b><code>IsNullOrEmpty</code> lets "&nbsp;&nbsp;&nbsp;" through, so a blank surname passes validation and is saved as spaces.</span></li>
+      <li>Prefer the static <code>string.Equals(a, b, comparison)</code> to <code>a.Equals(b, comparison)</code>. <span class="wy"><b>Why</b>The static version copes with null on either side. The instance version throws <code>NullReferenceException</code> when <code>a</code> is null.</span></li>
+    </ul>
+<pre><code class="cs">var products = new Dictionary&lt;string, LoanProduct&gt;(StringComparer.OrdinalIgnoreCase);
+
+bool isRefi = productCode.StartsWith("REFI", StringComparison.Ordinal);
+int nl      = csvText.IndexOf("\n", StringComparison.Ordinal);    // finds it even after \r
+
+if (string.IsNullOrWhiteSpace(applicant.Surname))
+    errors.Add("Surname is required");</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Encodings: UTF-8, the BOM and old Windows-1252 files</h3>
+    <p><code>File.WriteAllText</code> and <code>new StreamWriter(path)</code> write UTF-8 without a BOM. Passing <code>Encoding.UTF8</code> adds a BOM: three bytes, <code>EF BB BF</code>, at the start of the file. Use <code>new UTF8Encoding(false)</code> when you want to be explicit and BOM-free. When reading, <code>File.ReadAllText</code> assumes UTF-8 unless the file starts with a BOM, so a file saved by an older Windows program in Windows-1252 comes out as mojibake. Pass the right encoding when you read it.</p>
+    <p class="why"><b>Why</b>Text read with the wrong encoding turns José into <code>JosÃ©</code> (UTF-8 read as Windows-1252) or <code>Jos&#xFFFD;</code> (Windows-1252 read as UTF-8), and that garbage then gets saved and printed on documents. A BOM can break a partner's CSV importer: the first column becomes <code>\uFEFFLoanId</code>, which does not match <code>LoanId</code>, so it reports the column as missing.</p>
+<pre><code class="cs">File.WriteAllText(path, csv);                             // UTF-8, no BOM
+File.WriteAllText(path, csv, Encoding.UTF8);              // UTF-8 with a BOM (EF BB BF)
+File.WriteAllText(path, csv, new UTF8Encoding(false));    // UTF-8, no BOM, explicit
+
+// modern .NET: register code pages once at startup to read Windows-1252
+Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+string legacy = File.ReadAllText(oldExportPath, Encoding.GetEncoding(1252));</code></pre>
+    <p><code>Encoding.Latin1</code> is built in from .NET 5, but it differs from Windows-1252 in bytes <code>0x80</code> to <code>0x9F</code>, where Windows-1252 has &euro; and curly quotes. Old Windows exports are almost always Windows-1252.</p>
+  </article>
+
+  <article class="tip">
+    <h3>Unicode normalisation: one é or two code points</h3>
+    <p>An accented letter can be stored two ways. "é" can be one code point, <code>U+00E9</code>, or a plain "e" followed by a combining accent, <code>U+0301</code>. Both look identical on screen. Call <code>Normalize()</code> (Form C by default) on names before you compare, store or index them, so every "é" is the same single code point.</p>
+    <p class="why"><b>Why</b><code>==</code>, ordinal comparison, dictionary keys and hash codes see the two forms as different strings. A duplicate-applicant check misses "Jos&#233;" against "Jose&#769;", a search for the name finds nothing, and a unique key lets both rows in. The decomposed form turns up in file names from macOS and in text pasted from some PDFs.</p>
+<pre><code class="cs">string a = "Jos\u00E9";          // é as one code point
+string b = "Jose\u0301";         // e + combining acute accent
+
+Console.WriteLine(a == b);                       // False
+Console.WriteLine($"{a.Length} {b.Length}");     // 4 5
+
+string key = b.Normalize(NormalizationForm.FormC);
+Console.WriteLine(a == key);                     // True</code></pre>
+  </article>
+</section>
+
 <!-- ============ SQL SAFETY ============ -->
 <section class="sec" id="sqlsafety">
   <div class="sec-head">
@@ -1881,6 +2084,157 @@ string json = JsonSerializer.Serialize(dto, AppJsonContext.Default.LoanDto);</co
   </article>
 </section>
 
+<!-- ============ GENERICS ============ -->
+<section class="sec" id="generics">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Generics &amp; reflection</h2>
+    <p>Generics let one class or method work with many types while the compiler still checks every use. Reflection inspects types while the app runs. Knowing what each one costs helps you keep type errors at build time and keep slow lookups out of hot paths.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Constraints tell the compiler what <code>T</code> can do <span class="ver">notnull C# 8 · static abstract C# 11 / .NET 7</span></h3>
+    <p>Without a constraint, the compiler only knows that <code>T</code> is some object, so you can call little more than <code>ToString</code> and <code>Equals</code> on it. A constraint is a promise about <code>T</code>. <code>where T : class</code> means a reference type, <code>struct</code> a non-nullable value type, <code>new()</code> a public parameterless constructor, <code>notnull</code> any non-nullable type, and an interface or base class name means <code>T</code> has those members. The compiler then lets you use them, and rejects type arguments that break the promise. <code>Dictionary&lt;TKey, TValue&gt;</code> uses <code>where TKey : notnull</code>, for example. From C# 11 and .NET 7, interfaces can declare static abstract members such as operators, which is how <code>INumber&lt;T&gt;</code> lets one method add up ints, doubles or decimals.</p>
+    <p class="why"><b>Why</b>Without the constraint you would cast <code>T</code> to the type you need, and a wrong type would only fail at runtime with an <code>InvalidCastException</code>. With it, the mistake is a compile error on the line that passes the wrong type, long before the code reaches a customer.</p>
+<pre><code class="cs">public interface IHasRef { string Reference { get; } }
+
+public sealed class Register&lt;T&gt; where T : class, IHasRef
+{
+    private readonly Dictionary&lt;string, T&gt; _items = new();
+    public void Add(T item) =&gt; _items.Add(item.Reference, item);    // allowed: T promises Reference
+    public T? Find(string reference) =&gt; _items.GetValueOrDefault(reference);
+}
+
+public static class Totals
+{
+    // generic math: T.Zero and + come from static abstract members on INumber&lt;T&gt;
+    public static T Sum&lt;T&gt;(IEnumerable&lt;T&gt; values) where T : INumber&lt;T&gt;
+    {
+        T total = T.Zero;
+        foreach (var v in values) total += v;
+        return total;
+    }
+}
+
+// usage (in Program.cs)
+var loans = new Register&lt;Loan&gt;();          // Loan implements IHasRef
+// var bad = new Register&lt;int&gt;();          // compile error: int is not a class and has no Reference
+decimal fees = Totals.Sum(new[] { 120.50m, 35m });
+int count = Totals.Sum(new[] { 3, 4 });</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Generic collections keep value types unboxed</h3>
+    <p>Old non-generic collections such as <code>ArrayList</code> and <code>Hashtable</code> store everything as <code>object</code>. Adding an <code>int</code> or <code>decimal</code> wraps it in a new heap object (boxing), and reading it back needs a cast (unboxing). <code>List&lt;decimal&gt;</code> stores the decimals directly in its array. The JIT compiles separate code for each value type you use with a generic, so nothing needs wrapping. Reference types share one copy of the code.</p>
+    <p class="why"><b>Why</b>Every box is an allocation that the garbage collector has to clean up later (see <a href="#perf">Performance</a>). The cast on the way out is only checked at runtime, so a stray string in an <code>ArrayList</code> crashes whoever reads it. A generic collection removes both problems: no allocation per item, and the wrong type does not compile.</p>
+    <ul>
+      <li>Casting a struct to an interface, such as <code>(IComparable)amount</code>, boxes it. A generic method with <code>where T : IComparable&lt;T&gt;</code> calls <code>CompareTo</code> on the struct without a box.<span class="wy"><b>Why</b>An interface variable holds a reference, so the struct has to be copied into a heap object first. The constraint lets the JIT call the struct's method directly.</span></li>
+      <li>Give your own structs <code>IEquatable&lt;T&gt;</code>. Record structs get it automatically.<span class="wy"><b>Why</b><code>List.Contains</code> and <code>Dictionary</code> use <code>EqualityComparer&lt;T&gt;.Default</code>, which calls <code>IEquatable&lt;T&gt;.Equals</code> when it exists. Without it they fall back to <code>Equals(object)</code>, which boxes on every comparison.</span></li>
+    </ul>
+<pre><code class="cs">var old = new ArrayList();
+old.Add(250_000m);                 // boxing: a new heap object holding the decimal
+decimal a = (decimal)old[0]!;      // unboxing: the cast is checked at runtime
+old.Add("oops");                   // compiles; fails later when someone casts it
+
+var list = new List&lt;decimal&gt;();
+list.Add(250_000m);                // stored directly in the list's array
+decimal b = list[0];               // no cast
+// list.Add("oops");               // compile error</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Variance: why <code>IEnumerable&lt;HomeLoan&gt;</code> fits but <code>List&lt;HomeLoan&gt;</code> does not <span class="ver">C# 4</span></h3>
+    <p><code>IEnumerable&lt;out T&gt;</code> marks <code>T</code> as <code>out</code>: the interface only ever hands <code>T</code> values out. That makes it covariant, so an <code>IEnumerable&lt;HomeLoan&gt;</code> can be passed wherever an <code>IEnumerable&lt;Loan&gt;</code> is expected. <code>in</code> is the opposite. <code>Action&lt;in T&gt;</code> and <code>IComparer&lt;in T&gt;</code> only take <code>T</code> in, so they are contravariant: an <code>Action&lt;Loan&gt;</code> can be used where an <code>Action&lt;HomeLoan&gt;</code> is needed. Variance works only on interfaces and delegates, and only with reference types, so an <code>IEnumerable&lt;int&gt;</code> is not an <code>IEnumerable&lt;object&gt;</code>.</p>
+    <p class="why"><b>Why</b><code>List&lt;T&gt;</code> has an <code>Add</code> method. If a <code>List&lt;HomeLoan&gt;</code> could be treated as a <code>List&lt;Loan&gt;</code>, someone could add a <code>PersonalLoan</code> to a list that must hold only home loans, and the code that reads it later would get the wrong type. <code>IEnumerable&lt;T&gt;</code> has no way to put items in, so handing it out as a wider type is always safe. Arrays are covariant for historical reasons, so the same mistake with an array compiles and then throws <code>ArrayTypeMismatchException</code> at runtime.</p>
+<pre><code class="cs">var homeLoans = new List&lt;HomeLoan&gt; { new() { Amount = 600_000m } };
+decimal t = Total(homeLoans);               // OK: IEnumerable&lt;out T&gt; is covariant
+
+// List&lt;Loan&gt; all = homeLoans;              // compile error: classes are never variant, and List&lt;T&gt; has Add,
+// all.Add(new PersonalLoan());             // so this would be allowed next
+
+Action&lt;Loan&gt; log = l =&gt; Console.WriteLine(l.Amount);
+Action&lt;HomeLoan&gt; logHome = log;             // OK: Action&lt;in T&gt; is contravariant
+
+Loan[] arr = new HomeLoan[1];               // arrays are covariant: compiles
+arr[0] = new PersonalLoan();                // throws ArrayTypeMismatchException
+
+static decimal Total(IEnumerable&lt;Loan&gt; loans) =&gt; loans.Sum(l =&gt; l.Amount);
+
+public class Loan { public decimal Amount { get; init; } }
+public sealed class HomeLoan : Loan { }
+public sealed class PersonalLoan : Loan { }
+
+public interface ILoanSource&lt;out T&gt; where T : Loan { T Next(); }   // your own covariant interface</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Reflection: look it up once, or not at all</h3>
+    <p>Reflection reads type information while the app runs: find a property by its name, then read it with <code>GetValue</code>. It is flexible but slow, because each call searches metadata, checks types and boxes value-type results. If you need it, look members up once and keep them in a static field. On a hot path, turn the getter into a typed delegate once and call that. When the types are known at build time, let a source generator write the code instead (see <a href="#generators">Source generators</a>). A <code>static class Columns&lt;T&gt;</code> gets its own static fields for each <code>T</code>, and the runtime runs its initialiser once per type, safely across threads, so it is a per-type cache with no dictionary.</p>
+    <p class="why"><b>Why</b>Calling <code>GetProperty("Amount")</code> inside a loop over 100,000 loan rows repeats the same search 100,000 times. Reflection also clashes with trimming: the trimmer removes members that no code refers to directly, so a property looked up by a name the trimmer cannot see at build time, such as a variable or a lookup on <code>obj.GetType()</code>, can be missing from a trimmed or Native AOT build (see <a href="#build">Build &amp; tooling</a>). The lookup then returns null only in the published app. The publish step reports these cases as IL2xxx trim warnings, so do not ignore them. Native AOT has no runtime code generation either, so <code>Reflection.Emit</code> is not available and compiled expression trees run in a slower interpreted form.</p>
+    <figure class="viz" id="v-gn-cost">
+      <div class="viz-bar"><span class="viz-label">Live model · read <code>loan.Amount</code> one million times</span>
+        <button class="btn" type="button" id="gn-play">Play</button>
+      </div>
+      <div class="viz-stage">
+        <div class="cost" id="gn-bars"></div>
+        <div class="gn-stats"><span class="stat">Calls per approach <b>1,000,000</b></span><span class="stat">Finished <b id="gn-done">5 of 5</b></span></div>
+      </div>
+      <p class="cap">Illustrative relative cost, with a direct call as 1×. Each bar is elapsed time, so on Play the cheap approaches finish while reflection is still running. Real ratios depend on the .NET version and the property, so measure your own case with BenchmarkDotNet.</p>
+    </figure>
+<pre><code class="cs">public static class LoanReader
+{
+    // slow: searches for the property by name on every call
+    public static object? Slow(Loan loan) =&gt; loan.GetType().GetProperty("Amount")!.GetValue(loan);
+
+    // better: look up once; GetValue still checks types and boxes the decimal
+    private static readonly PropertyInfo AmountProp = typeof(Loan).GetProperty(nameof(Loan.Amount))!;
+    public static object? Cached(Loan loan) =&gt; AmountProp.GetValue(loan);
+
+    // fast: turn the getter into a typed delegate once, then call it like a method
+    private static readonly Func&lt;Loan, decimal&gt; GetAmount =
+        (Func&lt;Loan, decimal&gt;)Delegate.CreateDelegate(typeof(Func&lt;Loan, decimal&gt;), AmountProp.GetMethod!);
+    public static decimal Fast(Loan loan) =&gt; GetAmount(loan);
+}
+
+// one set of static fields per T: the reflection runs once for Loan, once for Applicant
+// the attribute tells the trimmer to keep T's public properties
+public static class Columns&lt;[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T&gt;
+{
+    public static readonly string[] Names =
+        typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p =&gt; p.Name).ToArray();
+}
+
+string header = string.Join(",", Columns&lt;Loan&gt;.Names);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>default(T)</code> and <code>T?</code> in generic code <span class="ver">unconstrained T? C# 9</span></h3>
+    <p><code>default(T)</code> is null for a reference type, 0 for numbers, false for <code>bool</code> and an all-zero struct for other value types. Since C# 9 you can write <code>T?</code> on an unconstrained <code>T</code>, but for a value type such as <code>decimal</code> it still means plain <code>decimal</code>. It does not become <code>decimal?</code>. So a generic method that returns <code>T?</code> with "null means not found" returns 0 for decimals. <code>FirstOrDefault</code> behaves the same way (see <a href="#linq">LINQ</a>). Use the Try pattern instead: return a <code>bool</code> and pass the value out. To test for the default value, use <code>EqualityComparer&lt;T&gt;.Default.Equals(value, default)</code>, because <code>value == default</code> does not compile for an unconstrained <code>T</code>.</p>
+    <p class="why"><b>Why</b>A loan amount of 0 and "no match" look identical, so the caller carries on with a zero and works out a wrong repayment instead of stopping. A <code>bool</code> result says plainly whether something was found, for every kind of <code>T</code>.</p>
+<pre><code class="cs">static T? FirstOver&lt;T&gt;(IEnumerable&lt;T&gt; items, Func&lt;T, bool&gt; match)
+{
+    foreach (var item in items)
+        if (match(item)) return item;
+    return default;
+}
+
+var amount = FirstOver(new[] { 500m, 900m }, a =&gt; a &gt; 1000m);    // decimal, not decimal?: 0
+var loan   = FirstOver(new List&lt;Loan&gt;(), l =&gt; l.Amount &gt; 1_000_000m);  // Loan?: null
+
+// say "not found" explicitly, whatever T is
+static bool TryFindFirst&lt;T&gt;(IEnumerable&lt;T&gt; items, Func&lt;T, bool&gt; match,
+                            [MaybeNullWhen(false)] out T found)
+{
+    foreach (var item in items)
+        if (match(item)) { found = item; return true; }
+    found = default;
+    return false;
+}
+
+static bool IsDefault&lt;T&gt;(T value) =&gt; EqualityComparer&lt;T&gt;.Default.Equals(value, default);</code></pre>
+  </article>
+</section>
+
 <!-- ============ CONCURRENCY ============ -->
 <section class="sec" id="concurrency">
   <div class="sec-head">
@@ -2055,6 +2409,111 @@ ch.Writer.Complete();
 // consumer (e.g. a BackgroundService)
 await foreach (var job in ch.Reader.ReadAllAsync(ct))
     await ProcessAsync(job, ct);</code></pre>
+  </article>
+</section>
+
+<!-- ============ STREAMS ============ -->
+<section class="sec" id="streams">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Streams &amp; files</h2>
+    <p>A stream hands you data a piece at a time, so memory stays small however big the file is. These tips cover reading, writing, copying and serving files without loading them whole, and without trusting names you did not choose.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Read big files line by line, not all at once <span class="ver">ReadLinesAsync .NET 7</span></h3>
+    <p><code>File.ReadAllText</code>, <code>ReadAllLines</code> and <code>ReadAllBytes</code> load the entire file into memory before you see the first line. A 200 MB text file becomes a string of about 400 MB, because .NET strings use two bytes per character, and <code>Split</code> then makes a second full copy as separate lines. <code>File.ReadLines</code>, <code>File.ReadLinesAsync</code> and <code>StreamReader.ReadLine</code> give you one line at a time, so only a small buffer and the current line are in memory.</p>
+    <p class="why"><b>Why</b>With the whole-file methods, memory grows with the file. The import that works on a test file then fails on the month-end file with <code>OutOfMemoryException</code>, or the server stalls in long garbage collections of huge strings on the Large Object Heap. Every other request on that server shares the same memory, so they slow down too.</p>
+<pre><code class="cs">// whole file: memory grows with file size
+string all = File.ReadAllText(path);
+foreach (var line in all.Split('\n')) Import(line);
+
+// one line at a time: memory stays small
+foreach (var line in File.ReadLines(path)) Import(line);
+
+await foreach (var line in File.ReadLinesAsync(path, ct))
+    await ImportAsync(line, ct);</code></pre>
+    <figure class="viz" id="v-io-mem">
+      <div class="viz-bar"><span class="viz-label">Live model · memory while importing one text file</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="How the file is read"><button type="button" data-m="all" aria-pressed="true">ReadAllText + Split</button><button type="button" data-m="lines" aria-pressed="false">File.ReadLines</button></div>
+          <button class="btn" type="button" id="io-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="presets io-pre" id="io-pre" role="group" aria-label="File size"><span>File size</span><button type="button" data-mb="10" aria-pressed="false">10 MB</button><button type="button" data-mb="100" aria-pressed="true">100 MB</button><button type="button" data-mb="500" aria-pressed="false">500 MB</button></div>
+        <div class="row-ctl"><span class="stat">Progress <b id="io-prog">100%</b></span><span class="stat">Memory now <b id="io-now">0 MB</b></span><span class="stat">Peak <b id="io-peak">420 MB</b></span><span class="pill" id="io-note"></span></div>
+        <div class="io-chart"><svg id="io-svg" viewBox="0 0 600 220" role="img" aria-label="Extra memory used over time while the file is processed"></svg></div>
+      </div>
+      <p class="cap">Illustrative, for plain English text: one byte per character in the UTF-8 file, two in a .NET string. Whole-file reading climbs to about twice the file size for the string, then <code>Split</code> adds the lines and an array to hold them. Temporary copies made while reading are left out, so the real peak is higher. The streaming line holds one buffer and one line at a time, so it stays flat near zero at this scale. The dashed line is the other approach, for comparison.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Dispose streams: unflushed writes and locked files</h3>
+    <p>A <code>StreamWriter</code> collects text in a buffer and writes it to the file in blocks. The last block only reaches the file when you flush or dispose the writer. While a stream is open, the file is also locked, so other programs and your own next request cannot write to it, move it or delete it. Wrap every file stream, reader and writer in <code>using</code> or <code>await using</code>. A reader or writer closes the stream under it when it is disposed, so pass <code>leaveOpen: true</code> when you do not own that stream, such as a request body.</p>
+    <p class="why"><b>Why</b>Forget to dispose a writer and the CSV is missing its last few hundred lines, with no error anywhere, because the buffered text is simply lost. The file handle stays open until the garbage collector gets round to it, and until then every attempt to open the file fails with <code>IOException</code>: "being used by another process".</p>
+<pre><code class="cs">await using (var writer = new StreamWriter(path))
+{
+    foreach (var s in settlements)
+        await writer.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"{s.LoanId},{s.Amount}"));
+}   // flushed and closed here: the file is complete and unlocked
+
+// read a stream you don't own without closing it
+using var reader = new StreamReader(request.Body, Encoding.UTF8,
+    detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Copy and serve streams, don't load them: <code>CopyToAsync</code> and <code>Results.File</code></h3>
+    <p>To move bytes from one stream to another, such as an upload to disk, use <code>CopyToAsync</code>. It reads and writes in chunks through one reused buffer of 81,920 bytes by default, which stays under the Large Object Heap threshold. It copies from the current <code>Position</code>, so after writing into a <code>MemoryStream</code>, set <code>Position = 0</code> first. To send a file from ASP.NET Core, return a stream with <code>Results.File</code> (or <code>File(stream, …)</code> in a controller). The framework copies it to the response in chunks and disposes the stream when it is done.</p>
+    <p class="why"><b>Why</b><code>File.ReadAllBytes</code> on a 50 MB valuation report puts a 50 MB array on the Large Object Heap for every download, so ten users at once cost 500 MB, and nobody receives a byte until the whole file has been read. Forgetting to rewind a <code>MemoryStream</code> copies nothing: the saved file is empty with no error, and a download fails part-way.</p>
+<pre><code class="cs">await using var source = upload.OpenReadStream();
+await using var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write,
+    FileShare.None, bufferSize: 4096, useAsync: true);
+await source.CopyToAsync(target, ct);
+
+var ms = new MemoryStream();
+await BuildStatementAsync(ms, ct);
+ms.Position = 0;                       // rewind, or the next read gets nothing
+
+app.MapGet("/valuations/{id:int}/report", async (int id, IValuationStore store, CancellationToken ct) =>
+{
+    Stream? pdf = await store.OpenReportAsync(id, ct);
+    return pdf is null
+        ? Results.NotFound()
+        : Results.File(pdf, "application/pdf", $"valuation-{id}.pdf", enableRangeProcessing: true);
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Never build a path from a user's file name</h3>
+    <p>An uploaded file's name comes from the client and can be anything, such as <code>..\..\web.config</code> or a full path. <code>Path.Combine(root, name)</code> keeps those parts, and if <code>name</code> is a full path it drops <code>root</code> completely. Save each file under a name you generate, such as a <code>Guid</code>, and keep the original name in the database for display only. If a path really must come from input, check that <code>Path.GetFullPath</code> of the result is still inside your folder.</p>
+    <p class="why"><b>Why</b>Path traversal lets an upload overwrite <code>web.config</code>, or lets a download endpoint return any file the app can read, including settings files with connection strings. Even honest names collide: two applicants uploading <code>payslip.pdf</code> overwrite each other. <code>Path.GetFileName</code> strips the folder parts, so it is fine for the display name, but it does not make the name unique or safe to trust.</p>
+<pre><code class="cs">string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_options.UploadFolder));
+
+Path.Combine(root, "..\\..\\web.config");     // points outside the upload folder
+Path.Combine(root, @"C:\Windows\win.ini");     // returns C:\Windows\win.ini; root is dropped
+
+string stored = Guid.NewGuid().ToString("N") + ".pdf";     // your name, not theirs
+string path = Path.Combine(root, stored);
+await _documents.AddAsync(loanId, stored, displayName: Path.GetFileName(upload.FileName), ct);
+
+// only when a path must come from input
+string full = Path.GetFullPath(Path.Combine(root, requested));
+if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+    return Results.BadRequest();</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Replace a file safely: write a temp file, then move it <span class="ver">overwrite .NET Core 3.0</span></h3>
+    <p>Writing over an existing file empties it first, then fills it. Instead, write the new content to a temporary file in the same folder, then swap it in with <code>File.Move(temp, target, overwrite: true)</code>. On the same drive a move is a rename, so anyone reading the file sees either the old version or the complete new one. On Windows the move throws if another program has the target open, so be ready to retry. On .NET Framework, use <code>File.Replace(temp, target, null)</code> when the target already exists. Name the temp file with <code>Path.GetRandomFileName()</code>; <code>Path.GetTempFileName()</code> creates the file in the user's temp folder, which may be on another drive, and on .NET Framework it fails once 65,535 old temp files are left behind.</p>
+    <p class="why"><b>Why</b>A process that reads a rate file or settings file while you are overwriting it gets an empty or half-written file, and loads wrong rates or crashes. If the app stops mid-write, the half file stays, with no good copy left. Moving across drives is a copy then a delete, which brings the half-written window back.</p>
+<pre><code class="cs">string dir  = Path.GetDirectoryName(target)!;
+string temp = Path.Combine(dir, Path.GetRandomFileName());    // same folder, same drive
+
+await File.WriteAllTextAsync(temp, json, ct);
+File.Move(temp, target, overwrite: true);                      // readers see old or new, never half</code></pre>
   </article>
 </section>
 
@@ -3226,6 +3685,311 @@ builder.Services.AddOpenTelemetry()
   </article>
 </section>
 
+<!-- ============ SECURITY ============ -->
+<section class="sec" id="security">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Security &amp; auth</h2>
+    <p>Who is signed in, what they may do, and whether a request really came from them. Most of the protection is built in; many breaches come from switching a piece of it off.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Authentication, authorisation and policies</h3>
+    <p>Authentication answers "who are you?" and fills <code>HttpContext.User</code> from a cookie or token. Authorisation answers "may you do this?". Give each rule a name as a policy in one place, then apply it with <code>[Authorize(Policy = "…")]</code> or <code>RequireAuthorization("…")</code>. Set a fallback policy so every endpoint needs a signed-in user unless it opts out with <code>[AllowAnonymous]</code>; in Web Forms, <code>&lt;deny users="?" /&gt;</code> in <code>web.config</code> does the same job. A policy only sees the user, so a rule about one record, such as "only the broker on this loan", needs a resource-based check inside the handler.</p>
+    <p class="why"><b>Why</b>Role checks copied into each page drift apart, and one forgotten check leaves a page open. With a fallback policy, a new endpoint that nobody remembered to protect is closed by default. Without the per-loan check, any signed-in broker can change the id in the URL and read another broker's applicant.</p>
+<pre><code class="cs">builder.Services.AddAuthorization(o =>
+{
+    o.AddPolicy("CanApproveLoans", p => p.RequireRole("CreditManager"));
+    o.AddPolicy("CanSettle", p => p.RequireClaim("permission", "settlement:write"));
+    o.AddPolicy("SameBroker", p => p.Requirements.Add(new SameBrokerRequirement()));
+
+    // every endpoint needs a signed-in user unless it says [AllowAnonymous]
+    o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+});
+builder.Services.AddSingleton&lt;IAuthorizationHandler, SameBrokerHandler&gt;();
+
+app.MapPost("/api/loans/{id:int}/approve", ApproveLoan).RequireAuthorization("CanApproveLoans");
+
+// inside a controller action: check the user against this one loan
+var result = await authz.AuthorizeAsync(User, loan, "SameBroker");
+if (!result.Succeeded) return NotFound();   // 404, so another broker's loan isn't confirmed to exist
+
+public sealed class SameBrokerRequirement : IAuthorizationRequirement { }
+
+public sealed class SameBrokerHandler : AuthorizationHandler&lt;SameBrokerRequirement, Loan&gt;
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext ctx, SameBrokerRequirement req, Loan loan)
+    {
+        if (loan.BrokerId.ToString() == ctx.User.FindFirstValue("broker_id")) ctx.Succeed(req);
+        return Task.CompletedTask;
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Cookie flags: <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite</code></h3>
+    <p>A sign-in cookie needs three flags. <code>HttpOnly</code> hides it from JavaScript. <code>Secure</code> means the browser only sends it over HTTPS. <code>SameSite</code> says whether the browser attaches it to requests that start on another site: <code>Lax</code> holds it back on cross-site form posts, and <code>Strict</code> holds it back on every cross-site request, including a click on a link in an email. ASP.NET Core cookie authentication defaults to <code>HttpOnly</code> and <code>Lax</code>, but <code>Secure</code> defaults to <code>SameAsRequest</code>, so set it to <code>Always</code>.</p>
+    <p class="why"><b>Why</b>If an attacker gets a script into one of your pages (XSS), <code>HttpOnly</code> stops that script reading the session cookie and sending it away. Behind a load balancer that handles HTTPS, the app itself sees plain HTTP, so <code>SameAsRequest</code> leaves the <code>Secure</code> flag off, and one plain HTTP request on public Wi-Fi exposes the cookie. <code>SameSite</code> strips the cookie from most forged posts from other sites, so they arrive as an anonymous user.</p>
+<pre><code class="cs">builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o =>
+    {
+        o.Cookie.HttpOnly = true;                             // the default, shown for clarity
+        o.Cookie.SecurePolicy = CookieSecurePolicy.Always;    // the default is SameAsRequest
+        o.Cookie.SameSite = SameSiteMode.Lax;                 // the default; Strict also blocks links from email
+        o.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+        o.SlidingExpiration = true;
+    });</code></pre>
+<pre><code class="xml">&lt;!-- Web Forms: web.config --&gt;
+&lt;system.web&gt;
+  &lt;httpCookies httpOnlyCookies="true" requireSSL="true" /&gt;
+  &lt;authentication mode="Forms"&gt;
+    &lt;forms requireSSL="true" /&gt;
+  &lt;/authentication&gt;
+&lt;/system.web&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Antiforgery tokens stop forged form posts <span class="ver">Minimal APIs .NET 8 · fetch metadata check .NET 11</span></h3>
+    <p>In a CSRF attack, a page on another site makes the user's browser send a request to your app, and the browser attaches your cookie as it always does. The antiforgery system puts a random token in every form your app renders and checks it on every post. The attacker's page can't read your pages, so it can't copy the token. Razor Pages check it automatically and the form tag helper adds the hidden field. For MVC, add <code>AutoValidateAntiforgeryToken</code> as a global filter. In Web Forms, set <code>ViewStateUserKey</code> to the session id in <code>Page_Init</code> (this needs session state in use, or the id changes on every request). Never change data on a GET: <code>Lax</code> cookies still ride along on a cross-site link click. From .NET 11, ASP.NET Core also checks the browser's <code>Sec-Fetch-Site</code> header on endpoints that use antiforgery, and rejects form posts from other origins with 400. It works alongside tokens, and Microsoft now recommends it as the main defence.</p>
+    <p class="why"><b>Why</b>To the server, a click on your page and a hidden form on another site look the same: both arrive with a valid cookie. Without the check, a broker who opens the wrong page while signed in can approve a disbursement they never saw. APIs that take a bearer token in the <code>Authorization</code> header aren't exposed in the same way, because the browser never adds that header by itself.</p>
+    <figure class="viz" id="v-sc-csrf">
+      <div class="viz-bar"><span class="viz-label">Live model · a forged post from another site</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Antiforgery check"><button type="button" data-m="off" aria-pressed="true">Antiforgery off</button><button type="button" data-m="on" aria-pressed="false">Antiforgery on</button></div>
+          <div class="seg" role="group" aria-label="Sign-in cookie SameSite setting"><button type="button" data-s="none" aria-pressed="true">SameSite=None</button><button type="button" data-s="lax" aria-pressed="false">SameSite=Lax</button></div>
+          <button class="btn" type="button" id="sc-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="sc-cast">
+          <div class="box" id="sc-b-evil"><b>win-a-prize.example</b>hidden form, sent on load</div>
+          <span class="sc-arrow" aria-hidden="true">→</span>
+          <div class="box" id="sc-b-browser"><b>Broker’s browser</b>signed in to the lending app</div>
+          <span class="sc-arrow" aria-hidden="true">→</span>
+          <div class="box" id="sc-b-app"><b>app.lender.example</b>POST /loans/1042/disburse</div>
+        </div>
+        <div class="sqlout sc-req" id="sc-req" aria-label="The request that reaches the lending app"></div>
+        <ol class="sc-steps" id="sc-steps"></ol>
+        <div class="row-ctl"><span class="pill" id="sc-res"></span><span class="stat" id="sc-why"></span></div>
+      </div>
+      <p class="cap">Illustrative: the hosts are made up and the cookie value is shortened. With <code>SameSite=Lax</code>, a page on a sibling subdomain, such as a hacked <code>promo.lender.example</code>, counts as the same site, so the cookie rides along again and only the token, or the .NET 11 header check, stops the post.</p>
+    </figure>
+<pre><code class="cs">// MVC: check the token on every POST, PUT, PATCH and DELETE
+builder.Services.AddControllersWithViews(o =>
+    o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+
+// minimal API endpoints that bind a form
+builder.Services.AddAntiforgery();
+app.UseAntiforgery();
+app.MapPost("/loans/{id:int}/disburse",
+    (int id, [FromForm] DisbursementForm form, LoanService svc) => svc.DisburseAsync(id, form));
+
+// Web Forms: view state from one user's page is rejected for anyone else
+protected void Page_Init(object sender, EventArgs e)
+{
+    ViewStateUserKey = Session.SessionID;
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>JWT bearer tokens: validate everything, keep them short</h3>
+    <p>A JWT is a signed bundle of claims about the caller. The API should trust it only after checking the signature, the issuer (who made it), the audience (who it is for) and the expiry time. <code>AddJwtBearer</code> checks all of these by default once you set <code>Authority</code> and <code>Audience</code>; don't switch a check off to make an error go away. Keep access tokens short-lived. Put no secrets and no personal data in them: the payload is only Base64 encoded, so anyone holding the token can read it.</p>
+    <p class="why"><b>Why</b>Without the audience check, a token the same sign-in server issued for a different app also works on your loans API. With the lifetime check off, a stolen token works forever. A JWT can't be cancelled once issued, so a short lifetime is what limits the damage when one leaks. A token copied from a log file or a browser tab can be decoded in seconds, along with every claim in it.</p>
+<pre><code class="cs">builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.Authority = "https://login.lender.example/";    // signing keys and issuer are read from here
+        o.Audience = "loans-api";                         // tokens issued for other apps are rejected
+        o.TokenValidationParameters.ClockSkew = TimeSpan.FromMinutes(1);   // the default is 5 minutes
+    });
+
+// never, not even "just for testing":
+// o.TokenValidationParameters.ValidateAudience = false;
+// o.TokenValidationParameters.ValidateLifetime = false;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Hash passwords, encode output, share keys</h3>
+    <p>Three protections that are on by default or easy to get right, and easy to undo by accident.</p>
+    <p class="why"><b>Why</b>Each one fails quietly. Nothing breaks in testing, and the cost only shows up after a breach or on the day the app runs on a second server.</p>
+    <ul>
+      <li>Store passwords with <code>PasswordHasher&lt;TUser&gt;</code> from ASP.NET Core Identity. It uses PBKDF2 with a random salt per password and many rounds of work. Never store passwords encrypted, and never as a plain SHA-256 hash.<span class="wy"><b>Why</b>SHA-256 is built to be fast, so a stolen table of hashes can be tested against billions of guesses per second on a graphics card. Encryption can be reversed, so whoever gets the key gets every password. The salt means two users with the same password get different hashes, so one cracked hash doesn't reveal the other.</span></li>
+      <li>Let the view engine encode output. Razor encodes <code>@Model.Surname</code> automatically; <code>Html.Raw</code> does not. In Web Forms use <code>&lt;%: %&gt;</code>, which encodes, instead of <code>&lt;%= %&gt;</code>, and remember that a <code>Label</code>'s <code>Text</code> is written out as it is.<span class="wy"><b>Why</b>An applicant name containing <code>&lt;script&gt;</code> becomes running code in a credit officer's browser (XSS), and that code can act as the officer. Encoding turns the angle brackets into harmless text.</span></li>
+      <li>Persist and share Data Protection keys. ASP.NET Core encrypts sign-in cookies and antiforgery tokens with them. With more than one server, keep the keys in one shared place, protect them at rest, and use the same <code>SetApplicationName</code> everywhere. It's the modern version of a matching <code>&lt;machineKey&gt;</code> on every Web Forms server.<span class="wy"><b>Why</b>Otherwise each server makes its own keys, and a cookie made on server A can't be read on server B. As the load balancer moves people between servers, they're signed out at random and form posts fail with 400. Keys that live inside a container are lost on every redeploy, which signs everyone out.</span></li>
+    </ul>
+<pre><code class="cs">var hasher = new PasswordHasher&lt;Broker&gt;();
+broker.PasswordHash = hasher.HashPassword(broker, password);
+
+var check = hasher.VerifyHashedPassword(broker, broker.PasswordHash, attempt);
+if (check == PasswordVerificationResult.SuccessRehashNeeded)
+    broker.PasswordHash = hasher.HashPassword(broker, attempt);   // upgrade an old-format hash at sign-in
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("LoanPortal")
+    .PersistKeysToFileSystem(new DirectoryInfo(@"\\fileserver\dpkeys\LoanPortal"))
+    .ProtectKeysWithCertificate(builder.Configuration["DataProtection:Thumbprint"]!);</code></pre>
+  </article>
+</section>
+
+<!-- ============ API DESIGN ============ -->
+<section class="sec" id="apidesign">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>API design</h2>
+    <p>An API is a promise to every client that calls it, including broker systems you don't control. Clear status codes, stable paging and safe retries let those clients react correctly without guessing.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Status codes that mean something</h3>
+    <p>The status code is the first thing a client reads, and many clients read nothing else. Return 201 when you create something, 204 when it worked and there is nothing to send back, 400 when the request itself is wrong, and 409 when it clashes with the current state, such as settling a loan that is already settled. Pick one code for validation failures and use it everywhere: ASP.NET Core uses 400, and some teams use 422.</p>
+    <p class="why"><b>Why</b>Clients decide whether to retry, show an error or carry on from the code alone. If every failure is a 200 with <code>"success": false</code> in the body, monitoring counts failures as successes and a client can't tell "try again later" from "this will never work". A 409 tells the client to reload and decide; a 400 tells it the request will fail however often it is sent.</p>
+    <ul>
+      <li>201 Created with a <code>Location</code> header pointing at the new resource.<span class="wy"><b>Why</b>The client learns the new id and where to fetch it, without a second call to find out.</span></li>
+      <li>401 when the caller isn't signed in, 403 when they are but aren't allowed. From .NET 10, cookie authentication returns these for known API endpoints instead of redirecting to a sign-in page.<span class="wy"><b>Why</b>A script that follows a redirect gets the HTML sign-in page with a 200, then fails trying to read it as JSON, and the real problem is hidden.</span></li>
+      <li>404 when a broker asks for a loan that belongs to another broker.<span class="wy"><b>Why</b>A 403 confirms the loan exists. Answering 404 means a caller can't work out which loan ids are real by trying them one by one.</span></li>
+    </ul>
+<pre><code class="cs">app.MapPost("/api/loans/{id:int}/settle", async Task&lt;Results&lt;NoContent, NotFound, Conflict&lt;ProblemDetails&gt;&gt;&gt; (
+    int id, ClaimsPrincipal user, LoanService svc) =>
+{
+    var loan = await svc.FindForBrokerAsync(id, user);
+    if (loan is null) return TypedResults.NotFound();                 // also when it's another broker's loan
+    if (loan.Status == LoanStatus.Settled)
+        return TypedResults.Conflict(new ProblemDetails { Title = "Loan is already settled" });
+
+    await svc.SettleAsync(loan);
+    return TypedResults.NoContent();
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Validation errors as <code>ValidationProblemDetails</code> <span class="ver">TypedResults .NET 7 · AddValidation .NET 10</span></h3>
+    <p>When input is invalid, return a <code>ValidationProblemDetails</code>: a 400 response with an <code>errors</code> object that lists each field and its messages. <code>[ApiController]</code> controllers do this automatically from data annotations. Minimal APIs do it from .NET 10 once you call <code>builder.Services.AddValidation()</code>, or you return <code>TypedResults.ValidationProblem</code> yourself. Declare a handler's possible results with <code>Results&lt;…&gt;</code> so the compiler and the OpenAPI document both know them.</p>
+    <p class="why"><b>Why</b>A front end can show each message next to the right field only if errors arrive keyed by field name, in one known shape. If one endpoint returns a plain string and another a custom object, every screen needs its own parser. With <code>Results&lt;…&gt;</code>, returning a result you didn't declare is a compile error, so the API documentation can't drift away from the code.</p>
+<pre><code class="cs">app.MapPost("/api/loans", async Task&lt;Results&lt;Created&lt;LoanDto&gt;, ValidationProblem&gt;&gt; (
+    CreateLoanRequest req, LoanService svc) =>
+{
+    var errors = new Dictionary&lt;string, string[]&gt;();
+    if (req.Amount &lt;= 0) errors["amount"] = ["Amount must be more than zero."];
+    if (req.TermMonths is &lt; 12 or &gt; 360) errors["termMonths"] = ["Term must be 12 to 360 months."];
+    if (errors.Count &gt; 0) return TypedResults.ValidationProblem(errors);
+
+    LoanDto loan = await svc.CreateAsync(req);
+    return TypedResults.Created($"/api/loans/{loan.Id}", loan);    // 201 + Location
+});</code></pre>
+<pre><code>HTTP/1.1 400 Bad Request
+Content-Type: application/problem+json
+
+{
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "amount": ["Amount must be more than zero."],
+    "termMonths": ["Term must be 12 to 360 months."]
+  }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Paging: keyset for lists that change</h3>
+    <p>Offset paging (<code>OFFSET 40 ROWS FETCH NEXT 20 ROWS ONLY</code>) counts rows from the top of the list every time it is asked. Keyset paging remembers the last row the client saw and asks for the rows after it: <code>WHERE Id &lt; @LastId</code>. Hand that position back to the client as an opaque continuation token, such as <code>nextCursor</code>, in place of a page number.</p>
+    <p class="why"><b>Why</b>When new applications arrive between page 1 and page 2, every row moves down, so offset paging shows some rows twice. When rows are deleted, everything moves up, and some rows are never shown at all. Offset paging also slows down deeper in the list, because SQL Server still reads and throws away every skipped row, while keyset paging starts at the right place with an index seek. The trade-off: no jumping straight to page 37, and the sort key must be unique.</p>
+    <figure class="viz" id="v-ap-page">
+      <div class="viz-bar"><span class="viz-label">Live model · newest first, 4 per page</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Paging method"><button type="button" data-m="offset" aria-pressed="true">Offset</button><button type="button" data-m="keyset" aria-pressed="false">Keyset</button></div>
+          <div class="seg" role="group" aria-label="What happens between page 1 and page 2"><button type="button" data-e="add" aria-pressed="true">2 rows added</button><button type="button" data-e="del" aria-pressed="false">2 rows deleted</button></div>
+          <button class="btn" type="button" id="ap-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="ap-cols">
+          <div class="ap-col"><div class="ap-h">1 · Page 1</div><div class="ap-chips" id="ap-p1"></div></div>
+          <div class="ap-col"><div class="ap-h">2 · Meanwhile</div><div class="ap-chips" id="ap-ev"></div></div>
+          <div class="ap-col"><div class="ap-h">3 · Page 2</div><div class="ap-chips" id="ap-p2"></div></div>
+        </div>
+        <div class="ap-col"><div class="ap-h">Applications table when page 2 is read</div><div class="ap-chips" id="ap-list"></div></div>
+        <div class="sqlout" id="ap-sql"></div>
+        <div class="row-ctl"><span class="pill" id="ap-res"></span><span class="stat" id="ap-note"></span></div>
+      </div>
+      <p class="cap">Illustrative ids. Purple: page 1. Amber: page 2. Teal: rows added after page 1 was read. Red: a row shown twice, or a row the user never sees. Struck through: a deleted row. Offset only knows "skip 4", so whatever moved in the list moves the page.</p>
+    </figure>
+<pre><code class="sql">-- offset: page 3, newest first
+SELECT Id, Applicant, Amount FROM dbo.Applications
+ORDER BY Id DESC
+OFFSET 40 ROWS FETCH NEXT 20 ROWS ONLY;
+
+-- keyset: the 20 rows after the last one the client saw
+SELECT TOP (20) Id, Applicant, Amount FROM dbo.Applications
+WHERE Id &lt; @LastId
+ORDER BY Id DESC;
+
+-- sorting by a column that can repeat: add Id as a tie-breaker
+WHERE SubmittedAt &lt; @LastAt OR (SubmittedAt = @LastAt AND Id &lt; @LastId)
+ORDER BY SubmittedAt DESC, Id DESC;</code></pre>
+<pre><code class="cs">var page = await db.Applications
+    .Where(a => a.Id &lt; lastId)
+    .OrderByDescending(a => a.Id)
+    .Take(20)
+    .Select(a => new ApplicationSummaryDto(a.Id, a.Applicant, a.Amount))
+    .ToListAsync(ct);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Idempotency keys for POSTs that move money</h3>
+    <p>The <a href="#resilience">resilience</a> chapter showed the client's half: send the same <code>Idempotency-Key</code> header on every retry. The API has to keep its half. Store each key with the result of the first request, under a unique constraint. When the same key comes back, return the stored result and do nothing else. Remove old keys after a set window, such as 24 hours. The IETF draft for this header suggests 409 while the first request is still running, and 422 when a key comes back with a different body.</p>
+    <p class="why"><b>Why</b>A timeout doesn't tell the broker's system whether the disbursement happened, so it retries. Without the key, that retry pays the settlement twice. The unique constraint matters because two copies of a request can arrive at the same moment: a check-then-insert in C# lets both through, while the database lets only one insert win.</p>
+<pre><code class="sql">CREATE TABLE dbo.IdempotencyKeys (
+    IdempotencyKey uniqueidentifier NOT NULL CONSTRAINT PK_IdempotencyKeys PRIMARY KEY,
+    RequestHash    varbinary(32)    NOT NULL,      -- spots the same key sent with a different body
+    StatusCode     int              NULL,          -- NULL while the first request is still running
+    ResponseJson   nvarchar(max)    NULL,
+    CreatedUtc     datetime2(0)     NOT NULL CONSTRAINT DF_IdempotencyKeys_CreatedUtc DEFAULT SYSUTCDATETIME()
+);</code></pre>
+<pre><code class="cs">app.MapPost("/api/disbursements", async (
+    [FromHeader(Name = "Idempotency-Key")] Guid key,
+    DisbursementRequest req, DisbursementService svc) =>
+{
+    var outcome = await svc.DisburseOnceAsync(key, req);   // claims the key with an insert before doing the work
+    return outcome switch
+    {
+        { IsDifferentBody: true } => Results.UnprocessableEntity(),
+        { IsInProgress: true }    => Results.Conflict(),
+        _                         => Results.Content(outcome.ResponseJson, "application/json", statusCode: outcome.StatusCode)   // first result, replayed
+    };
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Contracts that don't break clients</h3>
+    <p>Once a client depends on a response shape, that shape is part of the contract. Design the request and response types on purpose, and change them in ways old clients can survive.</p>
+    <p class="why"><b>Why</b>Clients you don't control, such as broker integrations, release on their own schedule. A change that looks small on your side breaks them the moment you deploy, and you hear about it from their support desk.</p>
+    <ul>
+      <li>Return DTOs, never EF Core entities, and bind requests to their own small types.<span class="wy"><b>Why</b>An entity sends every column, including ones clients should never see, and renaming a property silently changes the JSON. Binding a request straight to an entity allows over-posting: a caller adds <code>"isApproved": true</code> to the body and it gets saved.</span></li>
+      <li>PUT replaces the whole resource; PATCH changes only the fields sent.<span class="wy"><b>Why</b>A client that PUTs only the fields it knows about resets the rest to null or their defaults, wiping data that a newer screen added. With PATCH, a missing field and a null field must mean different things: leave it alone, or clear it.</span></li>
+      <li>Add, don't change. New optional fields and new endpoints are safe. Removing or renaming a field, changing its type, or making an optional input required is a breaking change.<span class="wy"><b>Why</b>Old clients ignore fields they don't know, so additions cost them nothing. A renamed field just disappears for them, and their code reads null.</span></li>
+      <li>When you must break, publish a new version beside the old one, in the URL (<code>/api/v2/loans</code>) or a header, and retire v1 only after its clients have moved. The <code>Asp.Versioning.Http</code> package handles this for minimal APIs.<span class="wy"><b>Why</b>Running both lets each client upgrade when it is ready, instead of every client breaking at once on release day.</span></li>
+    </ul>
+<pre><code class="cs">public sealed record LoanDto(int Id, string Applicant, decimal Amount, string Status);
+public sealed record UpdateLoanRequest(decimal Amount, int TermMonths);   // only what a client may change
+
+// unsafe, over-posting: the body can set any property of Loan, including IsApproved
+// app.MapPut("/api/v1/loans/{id:int}", (int id, Loan loan, LoansDb db) => …);
+
+// safe: copy the allowed fields onto the loaded entity
+app.MapPut("/api/v1/loans/{id:int}", async Task&lt;Results&lt;NoContent, NotFound&gt;&gt; (
+    int id, UpdateLoanRequest req, LoansDb db) =>
+{
+    var loan = await db.Loans.FindAsync(id);
+    if (loan is null) return TypedResults.NotFound();
+    loan.Amount = req.Amount;
+    loan.TermMonths = req.TermMonths;
+    await db.SaveChangesAsync();
+    return TypedResults.NoContent();
+});</code></pre>
+  </article>
+</section>
+
 <!-- ============ MIGRATION ============ -->
 <section class="sec" id="migration">
   <div class="sec-head">
@@ -3591,6 +4355,316 @@ bool ok = Patterns.LoanReference().IsMatch(input);</code></pre>
   </article>
 </section>
 
+<!-- ============ WEBFORMS ============ -->
+<section class="sec" id="webforms">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>WebForms survival</h2>
+    <p>Web Forms hides HTTP behind events and controls, but every click is still a full request that rebuilds the page. Knowing the page lifecycle and what travels in ViewState explains most slow pages and lost values in an older lending app.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Put code in the right lifecycle stage</h3>
+    <p>Every request creates a new <code>Page</code> object and runs the same stages in order. On a postback, ViewState and the posted form values are loaded after <code>Init</code> and before <code>Load</code>, and click handlers run after <code>Load</code>. Set the master page or theme in <code>PreInit</code>, create dynamic controls in <code>Init</code>, load data in <code>Load</code> inside <code>If Not IsPostBack</code>, and make final changes in <code>PreRender</code>.</p>
+    <p class="why"><b>Why</b>Code in the wrong stage reads values that are not there yet, or overwrites what the user just did. If <code>Page_Load</code> binds a drop-down list on every request, it resets the selection after the posted value was loaded, so the Save handler reads the first item instead of the one the user picked. It also costs a database call on every click.</p>
+    <figure class="viz" id="v-wf-life">
+      <div class="viz-bar"><span class="viz-label">Live model · one request through a page with a 200-row grid</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Request type"><button type="button" data-m="get" aria-pressed="true">First load</button><button type="button" data-m="post" aria-pressed="false">Postback</button></div>
+          <div class="seg" role="group" aria-label="Grid ViewState"><button type="button" data-v="on" aria-pressed="true">Grid ViewState on</button><button type="button" data-v="off" aria-pressed="false">Grid ViewState off</button></div>
+          <button class="btn" type="button" id="wf-play">Step through</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <ol class="wf-stages" id="wf-stages" aria-label="Lifecycle stages"></ol>
+        <p class="wf-note" id="wf-note" aria-live="polite"></p>
+        <div class="cost">
+          <span>__VIEWSTATE down</span><span class="bar"><i id="wf-down"></i></span><span id="wf-down-v"></span>
+          <span>__VIEWSTATE up</span><span class="bar"><i id="wf-up"></i></span><span id="wf-up-v"></span>
+          <span>Grid HTML down</span><span class="bar"><i id="wf-html" class="wf-teal"></i></span><span id="wf-html-v"></span>
+        </div>
+        <div class="row-ctl"><span class="stat">Database calls <b id="wf-db">1</b></span><span class="stat">Grid rows come from <b id="wf-from">database</b></span></div>
+      </div>
+      <p class="cap">Click a stage to read what runs there. Dimmed stages do not run for this kind of request. Switch the grid's ViewState off and the hidden field shrinks, but a postback has to read the grid from the database again. Byte counts are illustrative.</p>
+    </figure>
+<pre><code class="vb">Protected Sub Page_Load(sender As Object, e As EventArgs) Handles Me.Load
+    If Not IsPostBack Then
+        ddlLoanPurpose.DataSource = LookupRepository.GetLoanPurposes()
+        ddlLoanPurpose.DataBind()
+    End If
+End Sub
+
+Protected Sub btnSave_Click(sender As Object, e As EventArgs) Handles btnSave.Click
+    ' runs after Page_Load, so the chosen purpose is still selected
+    _loan.Purpose = ddlLoanPurpose.SelectedValue
+    _loanRepository.Save(_loan)
+End Sub
+
+Protected Sub Page_PreRender(sender As Object, e As EventArgs) Handles Me.PreRender
+    ' runs after every click handler, so it sees the saved state
+    btnSubmit.Enabled = _loan.CanSubmit
+End Sub</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Keep ViewState small <span class="ver">ViewStateMode .NET Framework 4</span></h3>
+    <p>ViewState is a hidden field called <code>__VIEWSTATE</code> that holds control values changed after <code>Init</code>, serialised and base64-encoded. It goes to the browser with every page and comes back with every postback. Switch it off for controls that only display data, and keep large objects out of it.</p>
+    <p class="why"><b>Why</b>A read-only grid of a few hundred rows can add tens of kilobytes to the field. The browser downloads it and then uploads it again on every click, which makes every button slow on a broker's mobile connection.</p>
+    <ul>
+      <li>Set <code>EnableViewState="false"</code> on read-only grids and repeaters, and bind them in <code>Page_Load</code> on every request. The <code>GridView</code> keeps its page index and selected row in control state, which stays on.<span class="wy"><b>Why</b>You swap a large hidden field for one database call. A small indexed query is usually faster than sending the same rows to the browser and back.</span></li>
+      <li>Set <code>ViewStateMode="Disabled"</code> on the page or master page, and <code>ViewStateMode="Enabled"</code> only on controls that need it, such as a drop-down list bound once on first load. <code>EnableViewState="false"</code> on a parent still switches it off for all children.<span class="wy"><b>Why</b>Opt-in means a new control added next year cannot quietly grow the field. Each control that uses ViewState is one you chose.</span></li>
+      <li>Do not put DataSets, lists of loans or personal details into <code>ViewState("...")</code>. Store an id and reload the rest.<span class="wy"><b>Why</b>Everything in it is sent to the browser. By default it is signed so it cannot be changed, but not encrypted, so anyone can decode it and read a customer's details.</span></li>
+      <li>Turn on <code>Trace="true"</code> on a test server to see the ViewState size of each control.<span class="wy"><b>Why</b>One control often causes most of the size. The trace's control tree shows which one, so you fix that and leave the rest.</span></li>
+    </ul>
+<pre><code class="xml">&lt;%@ Page Language="VB" AutoEventWireup="false" ViewStateMode="Disabled" CodeBehind="LoanList.aspx.vb" Inherits="Lending.LoanList" %&gt;
+
+&lt;asp:DropDownList ID="ddlLoanPurpose" runat="server" ViewStateMode="Enabled" /&gt;
+&lt;asp:GridView ID="gvLoans" runat="server" EnableViewState="false" AutoGenerateColumns="false"&gt;
+  &lt;Columns&gt;
+    &lt;asp:BoundField DataField="LoanId" HeaderText="Loan" /&gt;
+    &lt;asp:BoundField DataField="Amount" HeaderText="Amount" DataFormatString="{0:C}" /&gt;
+  &lt;/Columns&gt;
+&lt;/asp:GridView&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Dynamic controls: create them again on every request</h3>
+    <p>Controls you add in code are not saved anywhere. On every request, postbacks included, create them again in <code>Page_Init</code> with the same IDs and in the same order. Then ViewState and the posted values load into them, and their events fire. ViewState is not loaded yet during <code>Init</code>, so read how many controls you need from the posted form, the session or the database.</p>
+    <p class="why"><b>Why</b>A control created only in a click handler is gone on the next postback, along with whatever the user typed into it. If the IDs or the order change between requests, values are loaded into the wrong text box and the second applicant's name appears in the first applicant's field.</p>
+<pre><code class="vb">Protected Sub Page_Init(sender As Object, e As EventArgs) Handles Me.Init
+    For i As Integer = 1 To ApplicantCount()
+        phApplicants.Controls.Add(New TextBox With {.ID = "txtApplicantName" &amp; i})
+    Next
+End Sub
+
+Private Function ApplicantCount() As Integer
+    ' ViewState is not loaded in Init, so read the posted hidden field
+    Dim n As Integer
+    Return If(Integer.TryParse(Request.Form(hfApplicantCount.UniqueID), n), n, 1)
+End Function
+
+Protected Sub btnAddApplicant_Click(sender As Object, e As EventArgs) Handles btnAddApplicant.Click
+    Dim n As Integer = phApplicants.Controls.Count + 1
+    phApplicants.Controls.Add(New TextBox With {.ID = "txtApplicantName" &amp; n})
+    hfApplicantCount.Value = n.ToString()
+End Sub</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>An <code>UpdatePanel</code> still posts the whole page</h3>
+    <p>An <code>UpdatePanel</code> postback sends the whole form, including the full <code>__VIEWSTATE</code>, and the server runs the full page lifecycle for every control. Only the response is partial: the HTML of the panels being updated plus the new hidden fields. Set <code>UpdateMode="Conditional"</code> so other panels do not re-render, and skip work in <code>Page_Load</code> that only the rest of the page needs. For small lookups, such as suburbs for a postcode, call a small handler or service from JavaScript instead.</p>
+    <p class="why"><b>Why</b>It looks as if one box refreshed, but the server did the work of a full postback and the network carried the ViewState both ways. On a long application form, a postcode lookup can cost as much as pressing Save.</p>
+<pre><code class="xml">&lt;asp:UpdatePanel ID="upSuburb" runat="server" UpdateMode="Conditional"&gt;
+  &lt;ContentTemplate&gt;
+    &lt;asp:TextBox ID="txtPostcode" runat="server" AutoPostBack="true" /&gt;
+    &lt;asp:DropDownList ID="ddlSuburb" runat="server" /&gt;
+  &lt;/ContentTemplate&gt;
+&lt;/asp:UpdatePanel&gt;</code></pre>
+<pre><code class="vb">Protected Sub Page_Load(sender As Object, e As EventArgs) Handles Me.Load
+    Dim sm As ScriptManager = ScriptManager.GetCurrent(Me)
+    If sm IsNot Nothing AndAlso sm.IsInAsyncPostBack Then Return   ' panel refresh only
+    LoadServiceabilitySummary()
+End Sub</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Session locks, redirects and async pages</h3>
+    <p>Three page settings decide how a Web Forms app behaves under load. Each one is a small change in the <code>@ Page</code> directive or the code-behind.</p>
+    <p class="why"><b>Why</b>The defaults are safe for one user clicking one page. With several tabs open, slow third-party calls or busy servers, they turn into waiting requests, noisy logs and blocked threads.</p>
+    <ul>
+      <li>Set <code>EnableSessionState="ReadOnly"</code> on pages that only read the session, and <code>"False"</code> on pages that do not use it.<span class="wy"><b>Why</b>ASP.NET gives one request at a time exclusive access to a user's session. A slow report page blocks every other request from the same user that uses the session until it finishes. Read-only requests do not take that exclusive lock, though they still wait for a page that is writing.</span></li>
+      <li>Use <code>Response.Redirect(url, False)</code>, then <code>Context.ApplicationInstance.CompleteRequest()</code>, then <code>Return</code>.<span class="wy"><b>Why</b><code>Response.Redirect(url)</code> calls <code>Response.End</code>, which throws a <code>ThreadAbortException</code> to stop the page. A <code>Catch ex As Exception</code> around it logs a false error on every redirect. With <code>False</code> the rest of the handler still runs, and so do <code>PreRender</code>, registered async tasks and <code>Render</code>. Return straight away and skip expensive work once you have redirected.</span></li>
+      <li>For slow calls such as a valuation provider, set <code>Async="true"</code> and use <code>RegisterAsyncTask</code> instead of <code>.Result</code>. This needs <code>&lt;httpRuntime targetFramework="4.5" /&gt;</code> or later in web.config.<span class="wy"><b>Why</b>While the call waits, the request thread goes back to the pool to serve other users. The registered tasks run after <code>PreRender</code>, and the page waits for all of them before it renders.</span></li>
+    </ul>
+<pre><code class="xml">&lt;%@ Page Language="VB" AutoEventWireup="false" Async="true" EnableSessionState="ReadOnly" CodeBehind="Valuation.aspx.vb" Inherits="Lending.ValuationPage" %&gt;</code></pre>
+<pre><code class="vb">Protected Sub Page_Load(sender As Object, e As EventArgs) Handles Me.Load
+    If Not IsPostBack Then RegisterAsyncTask(New PageAsyncTask(AddressOf LoadValuationAsync))
+End Sub
+
+Private Async Function LoadValuationAsync() As Task
+    Dim v As Valuation = Await _valuations.GetLatestAsync(LoanId)
+    lblValuation.Text = v.Amount.ToString("C", CultureInfo.GetCultureInfo("en-AU"))
+End Function
+
+Protected Sub btnDone_Click(sender As Object, e As EventArgs) Handles btnDone.Click
+    Response.Redirect("~/Loans/Summary.aspx", False)
+    Context.ApplicationInstance.CompleteRequest()
+    Return
+End Sub</code></pre>
+  </article>
+</section>
+
+<!-- ============ COM INTEROP ============ -->
+<section class="sec" id="cominterop">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>COM &amp; classic ASP interop</h2>
+    <p>Classic ASP pages and VB6 COM components often still run beside the .NET code. The bridge between them has its own rules for memory, registration, threading and session, and breaking them shows up only when the code runs.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Release COM objects in <code>Finally</code>, one variable each</h3>
+    <p>.NET talks to a COM object through a Runtime Callable Wrapper (RCW). The RCW holds a reference on the COM object and lets go only when the garbage collector collects the RCW, which can be minutes later. For objects you create and use in one method, call <code>Marshal.ReleaseComObject</code> in a <code>Finally</code> block, child objects first. Give every object you touch its own variable: a chain such as <code>engine.BuildSchedule(id).FirstAmount</code> creates a hidden RCW for the schedule that nothing can release. This is often called the two-dots rule.</p>
+    <p class="why"><b>Why</b>Until it is released, the COM object keeps its memory, file handles and database connections. RCWs are small, so the managed heap feels no pressure and the GC has little reason to run. Under load the server runs out of the COM side's resources long before the GC cleans up.</p>
+    <figure class="viz" id="v-ci-rcw">
+      <div class="viz-bar"><span class="viz-label">Live model · 60 requests, each using 3 COM objects</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Clean-up"><button type="button" data-m="release" aria-pressed="true">Release in Finally</button><button type="button" data-m="dots" aria-pressed="false">Release, but two dots</button><button type="button" data-m="gc" aria-pressed="false">Leave it to the GC</button></div>
+          <button class="btn" type="button" id="ci-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="ci-chart" id="ci-chart" aria-hidden="true"></div>
+        <div class="ci-legend"><span><i class="ci-k-fly"></i>in use by the current request</span><span><i class="ci-k-leak"></i>finished with, not released</span><span><i class="ci-k-gc"></i>GC and finaliser ran</span></div>
+        <div class="row-ctl"><span class="stat">Request <b id="ci-req">60</b></span><span class="stat">Live COM objects after it <b id="ci-live">0</b></span><span class="stat">Peak <b id="ci-peak">3</b></span><span class="pill" id="ci-verdict"></span></div>
+      </div>
+      <p class="cap">Each bar is the number of live COM objects while that request runs. Releasing in <code>Finally</code> keeps it flat. The two-dots version releases what it named but leaks the hidden middle object. The GC happens to run after request 40 here; in a real app it may run much later. Illustrative.</p>
+    </figure>
+<pre><code class="vb">Option Strict Off   ' late binding in this file
+Imports System.Runtime.InteropServices
+
+Public Function GetFirstRepayment(loanId As Integer) As Decimal
+    Dim engine As Object = Nothing
+    Dim schedule As Object = Nothing
+    Try
+        engine = CreateObject("LendingCalc.Engine")
+        schedule = engine.BuildSchedule(loanId)    ' own variable, so it can be released
+        Return CDec(schedule.FirstAmount)
+    Finally
+        If schedule IsNot Nothing Then Marshal.ReleaseComObject(schedule)
+        If engine IsNot Nothing Then Marshal.ReleaseComObject(engine)
+    End Try
+End Function
+
+' Two dots: engine.BuildSchedule(loanId).FirstAmount
+' leaves a wrapper for the schedule that nothing releases</code></pre>
+    <ul>
+      <li><code>ReleaseComObject</code> takes one reference off the RCW and returns the new count. <code>FinalReleaseComObject</code> sets it to zero. Use either only on objects your method owns.<span class="wy"><b>Why</b>After release, any other code that still holds the same RCW gets an <code>InvalidComObjectException</code> the next time it calls it.</span></li>
+      <li>Do not automate Excel or Word from ASP.NET or a Windows service. Microsoft does not recommend or support Office automation from unattended server code. Use a library that writes the file format, such as the Open XML SDK.<span class="wy"><b>Why</b>Office expects a person at the desktop. On a server it can stop on a hidden dialog, and every unreleased object keeps an <code>EXCEL.EXE</code> process running.</span></li>
+    </ul>
+  </article>
+
+  <article class="tip">
+    <h3>Early binding over late binding</h3>
+    <p>Calling members on a variable typed <code>Object</code> with <code>Option Strict Off</code>, or on <code>dynamic</code> in C#, is late binding: each call looks up the member by name while the code runs. Add a reference to the component's type library instead. Visual Studio generates an interop assembly, so you get IntelliSense and compile-time checks. With <code>Embed Interop Types</code> set to True, the types you use are compiled into your own assembly and no separate interop DLL has to be deployed. Use the interface name (<code>Engine</code>), because the generated class (<code>EngineClass</code>) cannot be embedded.</p>
+    <p class="why"><b>Why</b>With late binding, a typo or a changed method signature compiles without a warning and fails only when that line runs, perhaps in production on the one loan type that reaches it. The name lookup on every call is also slower than a direct call, which shows in a loop over thousands of rows.</p>
+<pre><code class="vb">' Reference to the LendingCalc type library, Embed Interop Types = True
+Imports LendingCalc
+
+Dim engine As New Engine()                         ' early bound: checked by the compiler
+Dim schedule As Schedule = engine.BuildSchedule(loanId)
+Dim first As Decimal = schedule.FirstAmount</code></pre>
+<pre><code class="cs">// Late bound C#: the typo compiles and fails at run time
+dynamic engine = Activator.CreateInstance(Type.GetTypeFromProgID("LendingCalc.Engine"));
+var schedule = engine.BuildSchedul(loanId);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Calling .NET from classic ASP</h3>
+    <p>A classic ASP page can call a .NET Framework class library through COM. Make the class public with a public parameterless constructor, mark it <code>ComVisible</code>, give it a fixed <code>Guid</code> and ProgId, and use <code>ClassInterfaceType.None</code> with an interface you write yourself. Register it with <code>regasm</code>, and keep parameters to simple types passed <code>ByVal</code>: <code>String</code>, <code>Integer</code>, <code>Double</code>, <code>Boolean</code> and <code>Date</code>.</p>
+    <p class="why"><b>Why</b>With <code>ClassInterfaceType.AutoDual</code> the interface COM sees is generated from the class, so adding a method can change its layout and break callers compiled against the old one. Your own interface keeps the contract fixed. VBScript variables are all Variants, so typed <code>ByRef</code> parameters fail with a type mismatch.</p>
+<pre><code class="vb">Imports System.Runtime.InteropServices
+
+&lt;ComVisible(True)&gt;
+&lt;Guid("6F1C2A5E-3B7D-4C1E-9A2F-8D4E5B6C7A10")&gt;
+Public Interface IRiskGrader
+    Function Grade(lvrPercent As Double, creditScore As Integer) As String
+End Interface
+
+&lt;ComVisible(True)&gt;
+&lt;Guid("0B9E7D3A-5C2F-4A8E-B1D6-3F7A9C2E4D58")&gt;
+&lt;ProgId("Lending.RiskGrader")&gt;
+&lt;ClassInterface(ClassInterfaceType.None)&gt;
+Public Class RiskGrader
+    Implements IRiskGrader
+
+    Public Function Grade(lvrPercent As Double, creditScore As Integer) As String Implements IRiskGrader.Grade
+        If lvrPercent &lt;= 80 AndAlso creditScore &gt;= 700 Then Return "A"
+        If lvrPercent &lt;= 90 Then Return "B"
+        Return "C"
+    End Function
+End Class</code></pre>
+<pre><code>&lt;%
+Dim grader
+Set grader = Server.CreateObject("Lending.RiskGrader")
+Response.Write grader.Grade(78.5, 690)
+Set grader = Nothing
+%&gt;</code></pre>
+<pre><code>rem 64-bit app pool
+%windir%\Microsoft.NET\Framework64\v4.0.30319\regasm.exe Lending.Interop.dll /codebase /tlb
+rem 32-bit app pool (Enable 32-Bit Applications = True)
+%windir%\Microsoft.NET\Framework\v4.0.30319\regasm.exe Lending.Interop.dll /codebase /tlb</code></pre>
+    <ul>
+      <li>Run the <code>regasm</code> that matches the app pool: <code>Framework64</code> for a 64-bit pool, <code>Framework</code> for a 32-bit one. Run both if the DLL is used from both.<span class="wy"><b>Why</b>32-bit and 64-bit processes read separate parts of the registry. Register in the wrong one and the page fails with "ActiveX component can't create object" (<code>800a01ad</code>), even though <code>regasm</code> reported success.</span></li>
+      <li>VB6 DLLs are 32-bit only, so a pool that loads one in-process needs Enable 32-Bit Applications set to True. The other option is to host the component in a COM+ server application, which runs it in a separate <code>dllhost.exe</code>.<span class="wy"><b>Why</b>A process is either 32-bit or 64-bit and cannot load a DLL of the other kind. From .NET this shows up as "Class not registered" (<code>0x80040154</code>).</span></li>
+      <li><code>/codebase</code> writes the DLL's full path into the registry and expects a strong-named assembly. It warns if the assembly is not signed.<span class="wy"><b>Why</b>If a deployment moves or renames the file, every page that creates the object breaks. Run <code>regasm</code> again as part of each deployment.</span></li>
+    </ul>
+  </article>
+
+  <article class="tip">
+    <h3>STA components need <code>AspCompat="true"</code></h3>
+    <p>VB6 components are single-threaded apartment (STA) components: they live on the thread that created them, and calls from any other thread are passed across to it. Classic ASP runs every page on STA threads, so they work there with no extra steps. ASP.NET runs pages on multithreaded apartment (MTA) threads. Add <code>AspCompat="true"</code> to the <code>@ Page</code> directive of pages that use STA components, and create the components in <code>Page_Load</code> or later, never in a field initialiser or constructor.</p>
+    <p class="why"><b>Why</b>A component created at page construction is created before the request moves to the STA thread, so every call crosses threads, which Microsoft describes as a substantial performance hit. Without <code>AspCompat</code>, ASP.NET throws when it detects an STA component on the page. One called through an interop assembly is not detected, so it runs, but slowly. <code>AspCompat</code> also stops <code>Async="true"</code> from working, so keep it to the pages that need it.</p>
+<pre><code class="xml">&lt;%@ Page Language="VB" AutoEventWireup="false" AspCompat="true" CodeBehind="ValuationFee.aspx.vb" Inherits="Lending.ValuationFeePage" %&gt;</code></pre>
+<pre><code class="vb">Public Class ValuationFeePage
+    Inherits System.Web.UI.Page
+
+    ' Wrong: a field initialiser runs before the page moves to the STA thread
+    ' Private _engine As New LendingCalc.Engine()
+
+    Protected Sub Page_Load(sender As Object, e As EventArgs) Handles Me.Load
+        Dim engine As New LendingCalc.Engine()     ' created on the STA thread
+        Try
+            lblFee.Text = engine.ValuationFee(LoanId).ToString("C", CultureInfo.GetCultureInfo("en-AU"))
+        Finally
+            Marshal.ReleaseComObject(engine)
+        End Try
+    End Sub
+End Class</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Classic ASP and ASP.NET do not share session</h3>
+    <p>Classic ASP <code>Session</code> and ASP.NET <code>Session</code> are separate stores with separate cookies (<code>ASPSESSIONID…</code> and <code>ASP.NET_SessionId</code>). A value set in an <code>.asp</code> page is not visible to an <code>.aspx</code> page, and the reverse. Hand over what the other side needs through the database: store it under a random one-time token, give the browser the token in a cookie, and have the other side read the row and delete it in one statement.</p>
+    <p class="why"><b>Why</b>Code that assumes a shared session shows an empty or stale loan when it runs. Putting the loan id or user id itself in the query string lets a user change the number and open someone else's loan. A random token that expires in a minute or two and works once is useless to anyone who copies it later.</p>
+<pre><code class="sql">CREATE TABLE dbo.SessionHandoff (
+    Token     char(64)  NOT NULL PRIMARY KEY,
+    UserId    int       NOT NULL,
+    LoanId    int       NOT NULL,
+    ExpiresAt datetime2 NOT NULL
+);
+
+-- read once: the row is gone after this (purge expired rows with a scheduled job)
+DELETE dbo.SessionHandoff
+OUTPUT deleted.UserId, deleted.LoanId
+WHERE Token = @Token AND ExpiresAt &gt; SYSUTCDATETIME();</code></pre>
+<pre><code class="vb">' .aspx side: write the row, set the cookie, go to the .asp page
+Dim bytes(31) As Byte
+Using rng As RandomNumberGenerator = RandomNumberGenerator.Create()
+    rng.GetBytes(bytes)
+End Using
+Dim token As String = BitConverter.ToString(bytes).Replace("-", "")
+
+_handoffRepository.Save(token, CurrentUserId, LoanId, TimeSpan.FromMinutes(2))
+Response.Cookies.Add(New HttpCookie("handoff", token) With {.HttpOnly = True, .Secure = True})
+Response.Redirect("/legacy/loan_summary.asp", False)
+Context.ApplicationInstance.CompleteRequest()</code></pre>
+<pre><code>&lt;%
+' .asp side: run the DELETE ... OUTPUT with the token as a parameter
+Set cmd = Server.CreateObject("ADODB.Command")
+cmd.ActiveConnection = Application("ConnString")
+cmd.CommandText = "DELETE dbo.SessionHandoff OUTPUT deleted.UserId, deleted.LoanId " &amp; _
+                  "WHERE Token = ? AND ExpiresAt &gt; SYSUTCDATETIME()"
+cmd.Parameters.Append cmd.CreateParameter("@Token", 129, 1, 64, Request.Cookies("handoff"))
+Set rs = cmd.Execute
+If Not rs.EOF Then
+    Session("UserId") = rs("UserId")
+    Session("LoanId") = rs("LoanId")
+End If
+%&gt;</code></pre>
+  </article>
+</section>
+
 <!-- ============ CLI ============ -->
 <section class="sec" id="cli">
   <div class="sec-head">
@@ -3827,6 +4901,48 @@ QUIZ['dataaccess'] = [
   { q: 'A loan list uses WITH (NOLOCK) so it never waits for updates. What is the risk, and what is the usual fix?', options: ['No risk: NOLOCK only skips locks to go faster', 'It blocks writers, so switch to SERIALIZABLE', 'Uncommitted or doubled rows; turn on READ_COMMITTED_SNAPSHOT', 'It escalates to a distributed transaction, so use one connection'], answer: 2, why: 'NOLOCK is READ UNCOMMITTED, which allows dirty reads and rows read twice or not at all. RCSI stops readers waiting on writers while still returning only committed data.' }
 ];
 
+QUIZ['security'] = [
+  { q: 'A signed-in broker opens a page on another site that auto-submits a hidden form to /loans/1042/disburse. The sign-in cookie is SameSite=None and antiforgery is off. What happens?', options: ['CORS blocks the form post before it is sent', 'The post arrives with the broker’s cookie and runs as the broker', 'The app sees an anonymous user and redirects to sign-in', 'The browser asks the broker to confirm the post'], answer: 1, why: 'A SameSite=None cookie is attached to form posts from any site, and CORS does not stop plain form posts. Only an antiforgery check, such as a token the other site cannot read, tells the forged post apart.' },
+  { q: 'A developer sets ValidateAudience = false so a token from the sign-in server is accepted. What does that open up?', options: ['Expired tokens are now accepted', 'Tokens are no longer signature-checked', 'The API now needs a database call per request', 'Tokens issued for other apps are now accepted'], answer: 3, why: 'The audience says which API a token is for. Without that check, any valid token from the same issuer is accepted, including ones meant for other apps.' },
+  { q: 'The app moves to two servers behind a load balancer. Users are signed out at random and some form posts fail with 400. What is the likely cause?', options: ['Each server has its own Data Protection keys', 'The session cookie is too large for the load balancer', 'SameSite=Lax blocks requests between the two servers', 'The password hashes differ between the servers'], answer: 0, why: 'Sign-in cookies and antiforgery tokens are encrypted with Data Protection keys. Persist the keys in one shared place and use the same application name on every server.' }
+];
+
+QUIZ['apidesign'] = [
+  { q: 'A list shows applications newest first, 4 per page, using OFFSET. Two new applications arrive between page 1 and page 2. What does page 2 show?', options: ['The two new applications', 'Exactly the next 4 rows', 'The last two rows of page 1 again, then the next two', 'An error, because the row count changed'], answer: 2, why: 'The new rows push everything down by two, and OFFSET 4 just skips the first 4 rows of the list as it is now. Keyset paging asks for rows after the last Id seen, so it is unaffected.' },
+  { q: 'A disbursement endpoint stores Idempotency-Key values. Why put a unique constraint on the key column instead of checking for the key in C# first?', options: ['Two copies arriving at once can both pass a C# check', 'Unique constraints make inserts faster', 'C# cannot compare Guid values reliably', 'The constraint deletes old keys automatically'], answer: 0, why: 'Check-then-insert is a race: both requests see no key and both go ahead. The database rejects the second insert, so the payment runs once.' },
+  { q: 'Which change to a public loans API response is a breaking change?', options: ['Adding an optional notes field', 'Adding a new endpoint for loan documents', 'Accepting a new optional query parameter', 'Renaming amount to loanAmount'], answer: 3, why: 'Old clients ignore fields they don’t know, so additions are safe. A renamed field disappears for them, and their code reads null or fails.' }
+];
+
+QUIZ['webforms'] = [
+  { q: 'Page_Load binds the loan purpose drop-down on every request. The user picks Refinance and clicks Save, but the Save handler reads the first item. Why?', options: ['ViewState is switched off for the drop-down', 'Page_Load rebinds the list after the posted value loads', 'Click handlers run before Page_Load', 'The session lock discards the posted value'], answer: 1, why: 'Posted values load before Load and click handlers run after it. Binding again in Load resets the selection, so wrap the binding in If Not IsPostBack.' },
+  { q: 'A read-only grid of 200 loans makes every button on the page slow. What is the usual fix?', options: ['Wrap the grid in an UpdatePanel', 'Store the loans in ViewState so the grid can skip the database', 'Move the binding to PreRender', 'Set EnableViewState="false" on the grid and bind it on every request'], answer: 3, why: 'The grid’s ViewState is downloaded and uploaded on every click. Without it, the page costs one database call instead of tens of kilobytes each way. An UpdatePanel still posts the full ViewState.' },
+  { q: 'While a slow report page runs, the same user’s other tabs hang until it finishes. Which change helps if the report only reads the session?', options: ['EnableSessionState="ReadOnly" on the report page', 'Response.Redirect(url, False) at the end of the report', 'AutoPostBack="true" on the report filters', 'ViewStateMode="Disabled" on the report page'], answer: 0, why: 'ASP.NET gives one request at a time exclusive access to a session, so other requests from that user wait. A read-only page does not take the exclusive lock.' }
+];
+
+QUIZ['cominterop'] = [
+  { q: 'A page creates a COM object, uses it and sets the variable to Nothing. Under load the COM component runs out of database connections. What is the most likely cause?', options: ['The COM object was created with early binding', 'The app pool is 64-bit', 'The RCW keeps it alive until a garbage collection', 'Setting a variable to Nothing deletes the COM object straight away'], answer: 2, why: 'The RCW holds a reference until it is released or collected. Call Marshal.ReleaseComObject in a Finally block so the object goes as soon as the request is done with it.' },
+  { q: 'After regasm reported success, a classic ASP page says "ActiveX component can’t create object". The app pool has Enable 32-Bit Applications set to True. What went wrong?', options: ['It was registered with the Framework64 regasm', 'The class uses ClassInterfaceType.None', 'Classic ASP cannot call .NET code at all', 'The page needs AspCompat="true"'], answer: 0, why: 'A 32-bit process reads the 32-bit part of the registry. Run the regasm under Framework, not Framework64, for a 32-bit pool.' },
+  { q: 'A classic ASP page sets Session("LoanId") and then redirects to an .aspx page, which reads Nothing. Why?', options: ['The .aspx page must set AspCompat="true" to read it', 'The two keep separate session stores', 'Session values expire when the browser is redirected', 'The value must be a string to cross over'], answer: 1, why: 'The two sessions never share data. Hand values over through the database with a one-time token, not through Session or the query string.' }
+];
+
+QUIZ['generics'] = [
+  { q: 'Why can a List<HomeLoan> be passed to a method that takes IEnumerable<Loan>, but not assigned to a List<Loan> variable?', options: ['List<T> is a struct, and structs cannot be passed as interfaces', 'IEnumerable<T> quietly copies the items into a new List<Loan> first', 'List<T> has Add, so a List<Loan> view could let a PersonalLoan in', 'Variance is only allowed when the list is empty at compile time'], answer: 2, why: 'IEnumerable<out T> only hands items out, so treating it as a wider type is safe. List<T> also takes items in, so the compiler blocks the conversion to keep the list’s type correct.' },
+  { q: 'A report reads columns with GetProperty(name).GetValue(row). It works in Debug, but in the Native AOT publish GetProperty returns null. What is the likely cause?', options: ['Trimming removed the property because no code referred to it directly', 'Native AOT renames properties to shorter names to save space', 'GetValue only works on value types in a Native AOT build', 'Debug builds cache reflection results and Release builds do not'], answer: 0, why: 'The trimmer keeps only members it can see being used. A property found only by a string name looks unused, so it is removed. Annotate with DynamicallyAccessedMembers or use a source generator.' },
+  { q: 'An unconstrained generic method returns T? and uses return default when nothing matches. What does it return for T = decimal when nothing matches?', options: ['null, because T? on any T always means Nullable<T>', 'It throws InvalidOperationException when nothing matches', 'It does not compile, because value types cannot use T?', '0, because T? on an unconstrained T leaves decimal as decimal'], answer: 3, why: 'For an unconstrained T, T? on a value type is just T, so default is 0. A real amount of 0 and "not found" then look the same. Use a Try method that returns bool.' }
+];
+
+QUIZ['strings'] = [
+  { q: 'A report builds a list of 10,000 loan references with refs += loan.Reference + ",". Why is it so slow?', options: ['The + operator converts every reference to UTF-8 first', 'The compiler cannot inline a loop that changes a string', 'Each += makes a new string and copies everything built so far', 'string.Concat takes a lock on every call'], answer: 2, why: 'Strings are immutable, so every pass copies the whole string so far into a new one. The work grows with the square of N. A StringBuilder copies each part once.' },
+  { q: 'A Dictionary<string, LoanProduct> is keyed by codes such as "REFI". Lookups with "refi" from a form find nothing. What is the best fix?', options: ['Create it with StringComparer.OrdinalIgnoreCase', 'Call ToUpper() on the key with the current culture', 'Loop over the keys and compare with string.Compare', 'Switch to a List and use Contains'], answer: 0, why: 'A dictionary without a comparer matches keys exactly. StringComparer.OrdinalIgnoreCase makes it ignore case by raw characters, the same on every server, with no extra copies.' },
+  { q: 'A partner says your CSV has no LoanId column, but the header plainly reads LoanId. The file was written with File.WriteAllText(path, csv, Encoding.UTF8). What is the likely cause?', options: ['Encoding.UTF8 writes two bytes per character', 'A byte order mark at the start of the file', 'WriteAllText adds quotes around every header', 'WriteAllText leaves the file locked for the partner'], answer: 1, why: 'Passing Encoding.UTF8 writes a BOM (EF BB BF). Importers that do not expect it read those bytes as part of the first column name, so it becomes \\uFEFFLoanId. new UTF8Encoding(false) writes no BOM.' }
+];
+
+QUIZ['streams'] = [
+  { q: 'An import using File.ReadAllText and Split works on a 5 MB test file but runs out of memory on an 800 MB month-end file. What should change?', options: ['Call GC.Collect() after Split', 'Read the file with ReadAllBytes instead', 'Run the import on a background thread', 'Read it line by line with File.ReadLines'], answer: 3, why: 'Whole-file methods hold the entire file in memory, about twice its size as a string, and Split copies it again. Reading line by line keeps only a small buffer and the current line, however big the file is.' },
+  { q: 'A nightly CSV export sometimes ends a few hundred lines short, with no error logged. The code creates a StreamWriter and never disposes it. Why are lines missing?', options: ['The last buffered block was never flushed to the file', 'StreamWriter drops lines longer than 4,096 characters', 'The file system truncates files that are still locked', 'WriteLineAsync skips lines when the disk is busy'], answer: 0, why: 'StreamWriter keeps text in a buffer and writes it in blocks. The final block only reaches the file on Flush or Dispose. A using block makes sure that always happens.' },
+  { q: 'An upload endpoint saves files to Path.Combine(uploadRoot, file.FileName). What is the main risk?', options: ['Path.Combine is slow for long folder names', 'The file is saved with the wrong encoding', 'A name such as ..\\..\\web.config can write outside the upload folder', 'Uploads larger than 85,000 bytes go to the Large Object Heap'], answer: 2, why: 'The file name comes from the client. Folder parts or a full path in it let the upload escape the folder (path traversal). Save under a name you generate and keep the original only for display.' }
+];
+
 // ---- js/app.js ----
 (() => {
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3875,6 +4991,25 @@ function hlSql(src) {
   return out + esc(src.slice(last));
 }
 $$('code.sql').forEach(c => { c.innerHTML = hlSql(c.textContent); });
+// VB.NET: ' comments, "" escapes, case-insensitive keywords
+const VBKW = new Set(('addhandler addressof and andalso as async await boolean byref byte byval call case catch cbool cdec cint class const cstr ctype date decimal declare dim directcast do double each else elseif end enum erase error event exit false finally for friend function get gettype global handles if implements imports in inherits integer interface is isnot let lib like long loop me mod module mustinherit mustoverride mybase myclass namespace narrowing new next not nothing notinheritable notoverridable object of on option optional or orelse overloads overridable overrides paramarray partial private property protected public raiseevent readonly redim removehandler resume return select set shadows shared short single static step stop strict string structure sub synclock then throw to true try trycast typeof until using when while widening with withevents writeonly xor yield').split(' '));
+function hlVb(src) {
+  const re = /('[^\n]*|\bREM\b[^\n]*)|("(?:[^"\n]|"")*"c?)|(&lt;|<)([A-Z]\w*(?:\((?:[^()]|\([^()]*\))*\))?)(>)|\b(\d[\d_]*(?:\.\d+)?[DRSIL@!#%&]?)\b|\b([A-Za-z_]\w*)\b/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const [t, com, str, , attr, , num, id] = m;
+    if (com) out += `<span class="t-com">${esc(t)}</span>`;
+    else if (str) out += `<span class="t-str">${esc(t)}</span>`;
+    else if (attr) out += `<span class="t-attr">${esc(t)}</span>`;
+    else if (num) out += `<span class="t-num">${t}</span>`;
+    else if (VBKW.has(id.toLowerCase())) out += `<span class="t-kw">${t}</span>`;
+    else out += t;
+    last = re.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+$$('code.vb').forEach(c => { c.innerHTML = hlVb(c.textContent); });
 
 /* ---------- copy buttons ---------- */
 function selectNode(el) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
@@ -5842,6 +6977,494 @@ function seg(root, attr, onPick) {
   render(seg(fig, 'm', render));
 })();
 
+/* ---------- CSRF forged post (security) ---------- */
+(() => {
+  const root = $('#v-sc-csrf');
+  if (!root) return;
+  const req = $('#sc-req'), steps = $('#sc-steps'), res = $('#sc-res'), why = $('#sc-why'), btn = $('#sc-play');
+  const bx = { evil: $('#sc-b-evil'), browser: $('#sc-b-browser'), app: $('#sc-b-app') };
+  let af = 'off', ss = 'none', run = 0;
+
+  // steps: [box, tone, text]; out: [pill class, label, explanation]
+  function scenario() {
+    const cookie = ss === 'none';
+    const s = [
+      ['browser', '', 'The broker signs in to app.lender.example. The browser stores the sign-in cookie.'],
+      ['evil', '', 'In another tab, the broker opens win-a-prize.example. A hidden form there posts itself to the lending app.'],
+      cookie
+        ? ['browser', 'bad', 'The browser attaches the sign-in cookie, because it is marked SameSite=None.']
+        : ['browser', 'good', 'The browser leaves the sign-in cookie off: SameSite=Lax holds it back on a cross-site POST.']
+    ];
+    let out;
+    if (!cookie) {
+      s.push(['app', 'good', 'The app sees no signed-in user and sends the request to the sign-in page.']);
+      out = af === 'on'
+        ? ['good', '302 · to sign-in', 'Stopped by the browser. If the cookie ever does get through, the token check is still waiting.']
+        : ['warn', '302 · to sign-in', 'The browser saved you this time. A sibling subdomain, an old browser, or a GET that changes data would get the cookie through.'];
+    } else if (af === 'off') {
+      s.push(['app', 'bad', 'The cookie is valid and nothing else is checked, so the app runs the action as the broker.']);
+      out = ['bad', '200 · Disbursement approved', '$250,000 sent to the attacker’s payee. Nothing in the request showed it came from another site.'];
+    } else {
+      s.push(['app', 'good', 'The cookie is valid, but the form has no __RequestVerificationToken. The attacker’s page had no way to read one.']);
+      out = ['good', '400 · Bad Request', 'Rejected before the handler ran. No money moved.'];
+    }
+    return { cookie, s, out };
+  }
+
+  function renderReq(sc) {
+    const lines = [
+      esc('POST /loans/1042/disburse HTTP/1.1'),
+      esc('Host: app.lender.example'),
+      esc('Origin: https://win-a-prize.example'),
+      esc('Content-Type: application/x-www-form-urlencoded'),
+      sc.cookie
+        ? `<span class="sc-hit">${esc('Cookie: .AspNetCore.Cookies=CfDJ8Nq4…')}</span>  <span class="cm">${esc('<- rides along')}</span>`
+        : `<span class="cm">${esc('(no Cookie header: SameSite=Lax kept it at home)')}</span>`,
+      '',
+      esc('amount=250000&payee=attacker'),
+      af === 'on'
+        ? `<span class="sc-miss">${esc('(no __RequestVerificationToken field: the other site cannot read it)')}</span>`
+        : `<span class="cm">${esc('(antiforgery off: nothing looks for a token)')}</span>`
+    ];
+    req.innerHTML = lines.join('\n');
+  }
+
+  const li = (st, anim) => `<li class="${st[1] ? 'sc-' + st[1] : ''}${anim ? ' pop' : ''}">${esc(st[2])}</li>`;
+
+  function clearBoxes() { Object.values(bx).forEach(b => b.classList.remove('ping', 'recv', 'sc-hurt')); }
+
+  function setOut(out) {
+    res.className = 'pill ' + out[0]; res.textContent = out[1]; why.textContent = out[2];
+    bx.app.classList.add(out[0] === 'bad' ? 'sc-hurt' : 'recv');
+  }
+
+  async function play(animate) {
+    const id = ++run, sc = scenario();
+    renderReq(sc);
+    clearBoxes();
+    if (!animate) { steps.innerHTML = sc.s.map(st => li(st, false)).join(''); setOut(sc.out); return; }
+    steps.innerHTML = '';
+    res.className = 'pill'; res.textContent = 'Sending…'; why.textContent = '';
+    for (const st of sc.s) {
+      if (id !== run) return;
+      clearBoxes();
+      bx[st[0]].classList.add('ping');
+      steps.insertAdjacentHTML('beforeend', li(st, true));
+      await sleep(750);
+    }
+    if (id !== run) return;
+    clearBoxes();
+    setOut(sc.out);
+  }
+
+  af = seg(root, 'm', v => { af = v; play(false); });
+  ss = seg(root, 's', v => { ss = v; play(false); });
+  btn.addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- offset vs keyset paging (apidesign) ---------- */
+(() => {
+  const root = $('#v-ap-page');
+  if (!root) return;
+  const SIZE = 4, START = [120, 119, 118, 117, 116, 115, 114, 113, 112, 111], ADDED = [122, 121], REMOVED = [119, 118];
+  const p1El = $('#ap-p1'), evEl = $('#ap-ev'), p2El = $('#ap-p2'), listEl = $('#ap-list'), sqlEl = $('#ap-sql'), res = $('#ap-res'), note = $('#ap-note'), btn = $('#ap-play');
+  let mode = 'offset', ev = 'add', run = 0;
+
+  function compute() {
+    const page1 = START.slice(0, SIZE), last = page1[SIZE - 1];
+    const added = ev === 'add' ? ADDED : [], removed = ev === 'del' ? REMOVED : [];
+    const now = [...added, ...START.filter(id => !removed.includes(id))];
+    const page2 = mode === 'offset' ? now.slice(SIZE, SIZE * 2) : now.filter(id => id < last).slice(0, SIZE);
+    const dups = page2.filter(id => page1.includes(id));
+    const expected = now.filter(id => id < last).slice(0, SIZE);
+    const low = Math.min(...page2);
+    const skipped = expected.filter(id => !page2.includes(id) && id > low);
+    return { page1, last, added, removed, page2, dups, skipped };
+  }
+
+  const chip = (id, cls, anim, i) => `<span class="chip ${cls}${anim ? ' pop' : ''}"${anim ? ` style="animation-delay:${(i * 0.09).toFixed(2)}s"` : ''}>#${id}</span>`;
+  const wait = t => `<span class="ap-wait">${esc(t)}</span>`;
+
+  function sqlText(c) {
+    return mode === 'offset'
+      ? `-- page 2: skip the first ${SIZE} rows of the list as it is now\nSELECT Id, Applicant FROM dbo.Applications\nORDER BY Id DESC\nOFFSET ${SIZE} ROWS FETCH NEXT ${SIZE} ROWS ONLY;`
+      : `-- page 2: the ${SIZE} rows after the last Id the client saw\nSELECT TOP (${SIZE}) Id, Applicant FROM dbo.Applications\nWHERE Id < @LastId          -- @LastId = ${c.last}, from the continuation token\nORDER BY Id DESC;`;
+  }
+
+  // stage 0: page 1 read; 1: rows change; 2: page 2 read
+  function draw(stage, anim) {
+    const c = compute();
+    p1El.innerHTML = c.page1.map((id, i) => chip(id, 'c1', anim && stage === 0, i)).join('');
+
+    if (stage < 1) evEl.innerHTML = wait('waiting…');
+    else if (ev === 'add') evEl.innerHTML = c.added.map((id, i) => chip(id, 'c4', anim && stage === 1, i)).join('') + wait('submitted');
+    else evEl.innerHTML = c.removed.map((id, i) => chip(id, 'ap-gone', anim && stage === 1, i)).join('') + wait('withdrawn, deleted');
+
+    const all = stage >= 1 ? [...c.added, ...START] : START;
+    listEl.innerHTML = all.map(id => {
+      let cls = 'ap-plain';
+      if (stage >= 1 && c.removed.includes(id)) cls = 'ap-gone';
+      else if (stage >= 2 && c.dups.includes(id)) cls = 'ap-dup';
+      else if (stage >= 2 && c.skipped.includes(id)) cls = 'ap-skip';
+      else if (stage >= 2 && c.page2.includes(id)) cls = 'c2';
+      else if (c.page1.includes(id)) cls = 'c1';
+      else if (c.added.includes(id)) cls = 'c4';
+      return chip(id, cls, anim && stage === 1 && c.added.includes(id), 0);
+    }).join('');
+
+    if (stage < 2) {
+      p2El.innerHTML = wait('not read yet');
+      res.className = 'pill'; res.textContent = 'Reading…'; note.textContent = '';
+    } else {
+      p2El.innerHTML = c.page2.map((id, i) => chip(id, c.dups.includes(id) ? 'ap-dup' : 'c2', anim, i)).join('');
+      if (c.dups.length) { res.className = 'pill bad'; res.textContent = c.dups.length + ' rows shown twice'; note.textContent = 'Shown on both pages: ' + c.dups.map(id => '#' + id).join(', '); }
+      else if (c.skipped.length) { res.className = 'pill bad'; res.textContent = c.skipped.length + ' rows never shown'; note.textContent = 'Skipped between the pages: ' + c.skipped.map(id => '#' + id).join(', '); }
+      else { res.className = 'pill good'; res.textContent = 'The right next ' + SIZE + ' rows'; note.textContent = 'Nothing repeated, nothing missed.'; }
+    }
+    sqlEl.innerHTML = hlSql(sqlText(c));
+  }
+
+  async function play() {
+    const id = ++run;
+    for (let stage = 0; stage <= 2; stage++) {
+      if (id !== run) return;
+      draw(stage, true);
+      if (stage < 2) await sleep(900);
+    }
+  }
+  function still() { ++run; draw(2, false); }
+
+  mode = seg(root, 'm', v => { mode = v; still(); });
+  ev = seg(root, 'e', v => { ev = v; still(); });
+  btn.addEventListener('click', play);
+  still();
+})();
+
+/* ---------- Web Forms page lifecycle + ViewState meter ---------- */
+(() => {
+  const fig = $('#v-wf-life');
+  if (!fig) return;
+  const list = $('#wf-stages'), note = $('#wf-note'), btn = $('#wf-play');
+  const dbEl = $('#wf-db'), fromEl = $('#wf-from');
+  const VS_ON = 52800, VS_OFF = 1240, GRID_HTML = 64000, SCALE = 64000;   // illustrative bytes
+  const B = n => n.toLocaleString('en-AU') + ' B';
+  const STAGES = [
+    { k: 'preinit', name: 'PreInit', runs: () => true,
+      note: () => 'Set the master page or theme here. Nothing from the form or ViewState is available yet.' },
+    { k: 'init', name: 'Init', runs: () => true,
+      note: () => 'Controls from the markup exist with their markup values. Create dynamic controls here, on every request.' },
+    { k: 'loadvs', name: 'LoadViewState', runs: m => m === 'post',
+      note: (m, v) => m === 'get' ? 'Skipped: a first load has no __VIEWSTATE to read.'
+        : v === 'on' ? 'Reads __VIEWSTATE: the grid rebuilds its 200 rows without touching the database. Posted form values load straight after.'
+        : 'Reads __VIEWSTATE, but the grid saved nothing, so it is empty until you bind it. Posted form values load straight after.' },
+    { k: 'load', name: 'Load', runs: () => true,
+      note: (m, v) => m === 'get' ? 'IsPostBack is False: load the loans (1 database call) and bind the grid.'
+        : v === 'on' ? 'IsPostBack is True: skip binding. The grid already has its rows from ViewState.'
+        : 'The grid is empty, so bind it again on every request (1 database call), before the click handlers run.' },
+    { k: 'events', name: 'Postback events', runs: m => m === 'post',
+      note: m => m === 'get' ? 'Skipped: nothing was clicked.'
+        : 'btnApprove_Click or gvLoans_RowCommand runs now, after Load, so it sees the values the user posted.' },
+    { k: 'prerender', name: 'PreRender', runs: () => true,
+      note: () => 'Last chance to change what the page shows, after every click handler. Tasks from RegisterAsyncTask run straight after this stage.' },
+    { k: 'savevs', name: 'SaveViewState', runs: () => true,
+      note: (m, v) => v === 'on' ? 'Writes the grid rows and other changed values into __VIEWSTATE: ' + B(VS_ON) + '.'
+        : 'The grid is left out, so __VIEWSTATE holds only the other controls: ' + B(VS_OFF) + '.' },
+    { k: 'render', name: 'Render', runs: () => true,
+      note: () => 'Writes the HTML: ' + B(GRID_HTML) + ' for the grid, plus the hidden __VIEWSTATE field.' }
+  ];
+  list.innerHTML = STAGES.map(s => `<li class="wf-st" data-k="${s.k}"><button type="button" data-k="${s.k}" aria-pressed="false"><b>${s.name}</b><small></small></button></li>`).join('');
+  const items = $$('.wf-st', list);
+  let run = 0, sel = 'load', cur = null;
+  let mode = seg(fig, 'm', m => { mode = m; ++run; cur = null; update(); });
+  let vs = seg(fig, 'v', v => { vs = v; ++run; cur = null; update(); });
+
+  function setBar(id, bytes, cls) {
+    const i = $('#' + id);
+    i.style.width = Math.min(100, bytes / SCALE * 100) + '%';
+    if (cls) i.className = cls;
+    $('#' + id + '-v').textContent = B(bytes);
+  }
+  function update() {
+    items.forEach((li, idx) => {
+      const s = STAGES[idx], runs = s.runs(mode);
+      li.classList.toggle('wf-skip', !runs);
+      li.classList.toggle('wf-sel', s.k === sel);
+      li.classList.toggle('wf-cur', s.k === cur);
+      $('button', li).setAttribute('aria-pressed', s.k === sel ? 'true' : 'false');
+      $('small', li).textContent = runs ? 'runs' : 'skipped';
+    });
+    const s = STAGES.find(x => x.k === sel);
+    note.innerHTML = `<b>${esc(s.name)}</b> ${esc(s.note(mode, vs))}`;
+    const size = vs === 'on' ? VS_ON : VS_OFF, sizeCls = vs === 'on' ? 'bad' : 'good';
+    setBar('wf-down', size, sizeCls);
+    setBar('wf-up', mode === 'post' ? size : 0, sizeCls);
+    setBar('wf-html', GRID_HTML);
+    const fromVs = mode === 'post' && vs === 'on';
+    dbEl.textContent = fromVs ? '0' : '1';
+    fromEl.textContent = fromVs ? 'ViewState' : 'database';
+  }
+  list.addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]');
+    if (!b) return;
+    ++run; cur = null; sel = b.dataset.k; update();
+  });
+  btn.addEventListener('click', async () => {
+    const id = ++run;
+    for (const s of STAGES) {
+      sel = cur = s.k; update();
+      await sleep(s.runs(mode) ? 1100 : 500);
+      if (id !== run) return;
+    }
+    cur = null; update();
+  });
+  update();
+})();
+
+/* ---------- COM objects: release vs leave to the GC ---------- */
+(() => {
+  const fig = $('#v-ci-rcw');
+  if (!fig) return;
+  const chart = $('#ci-chart'), btn = $('#ci-play');
+  const reqEl = $('#ci-req'), liveEl = $('#ci-live'), peakEl = $('#ci-peak'), verdict = $('#ci-verdict');
+  const N = 60, GC_AT = 40, PER = 3, MAX = 120;   // GC runs after request 40 (illustrative)
+  const LEAK = { release: 0, dots: 1, gc: 3 };
+  const VERDICT = {
+    release: ['good', 'Flat: every object released when the request ends'],
+    dots: ['warn', 'Climbs by 1 per request: the hidden schedule wrapper'],
+    gc: ['bad', 'Climbs by 3 per request until a GC happens to run']
+  };
+  chart.innerHTML = Array.from({ length: N }, (_, k) =>
+    `<span class="ci-col${k === GC_AT ? ' ci-gc' : ''}"><i class="ci-fly"></i><i class="ci-leak"></i></span>`).join('');
+  const cols = $$('.ci-col', chart);
+  let mode = 'release', shown = N, playing = false, visible = true, timer = 0;
+
+  // leaked objects still alive when request i (1-based) starts
+  const leakedBefore = i => LEAK[mode] * (i <= GC_AT ? i - 1 : i - 1 - GC_AT);
+
+  function draw() {
+    let peak = 0;
+    cols.forEach((c, k) => {
+      const i = k + 1, on = i <= shown, leak = on ? leakedBefore(i) : 0;
+      c.classList.toggle('ci-future', !on);
+      c.children[0].style.height = (on ? PER / MAX * 100 : 0) + '%';
+      c.children[1].style.height = leak / MAX * 100 + '%';
+      if (on) peak = Math.max(peak, leak + PER);
+    });
+    reqEl.textContent = shown;
+    liveEl.textContent = shown ? leakedBefore(shown + 1) : 0;
+    peakEl.textContent = peak;
+    const [cls, text] = VERDICT[mode];
+    verdict.className = 'pill ' + cls;
+    verdict.textContent = text;
+    btn.textContent = playing ? 'Pause' : 'Play';
+  }
+  function step() {
+    shown++;
+    if (shown >= N) { shown = N; playing = false; sync(); }
+    draw();
+  }
+  function sync() {
+    const want = playing && visible;
+    if (want && !timer) timer = setInterval(step, 120);
+    else if (!want && timer) { clearInterval(timer); timer = 0; }
+  }
+  mode = seg(fig, 'm', m => { mode = m; playing = false; shown = N; sync(); draw(); }) || mode;
+  btn.addEventListener('click', () => {
+    if (playing) { playing = false; sync(); draw(); return; }
+    if (shown >= N) shown = 0;
+    if (RM) { shown = N; draw(); return; }
+    playing = true; sync(); draw();
+  });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => { visible = e.isIntersecting; sync(); }), { threshold: 0.2 }).observe(fig);
+  }
+  draw();
+})();
+
+/* ---------- generics: reflection cost bars ---------- */
+(() => {
+  const root = $('#v-gn-cost');
+  if (!root) return;
+  const box = $('#gn-bars', root), done = $('#gn-done', root), btn = $('#gn-play', root);
+  // illustrative relative cost per call, direct = 1
+  const ROWS = [
+    { name: 'direct call', note: 'plain C#', x: 1 },
+    { name: 'GetProperty + GetValue', note: 'name lookup, type checks, boxing: every call', x: 150 },
+    { name: 'cached PropertyInfo', note: 'type checks and boxing: every call', x: 30 },
+    { name: 'typed delegate', note: 'reflection once, then a normal call', x: 2 },
+    { name: 'source-generated', note: 'plain C# written at build time', x: 1 }
+  ];
+  const MAX = Math.max(...ROWS.map(r => r.x));
+  const pct = v => Math.max(1, v / MAX * 100);
+  box.innerHTML = ROWS.map((r, i) => `<span class="gn-lbl">${esc(r.name)}<small>${esc(r.note)}</small></span>`
+    + `<div class="bar"><i class="${r.x > 10 ? 'bad' : 'good'}" data-i="${i}"></i></div>`
+    + `<span class="gn-x" data-i="${i}"></span>`).join('');
+  const bars = $$('.bar i', box), vals = $$('.gn-x', box);
+  function show(t) {   // t = elapsed time, in units of one direct call's million calls
+    let n = 0;
+    ROWS.forEach((r, i) => {
+      const fin = t >= r.x;
+      bars[i].style.width = pct(Math.min(t, r.x)) + '%';
+      vals[i].textContent = fin ? r.x + '×' : 'running…';
+      if (fin) n++;
+    });
+    done.textContent = n + ' of ' + ROWS.length;
+  }
+  let run = 0;
+  async function play() {
+    const id = ++run;
+    btn.disabled = true;
+    const steps = 60;
+    for (let s = 0; s <= steps; s++) {
+      if (id !== run) return;
+      show(MAX * s / steps);
+      await sleep(45);
+    }
+    if (id === run) btn.disabled = false;
+  }
+  btn.addEventListener('click', play);
+  show(MAX);
+})();
+
+/* ---------- strings: += vs StringBuilder ---------- */
+(() => {
+  const root = $('#v-tx-concat');
+  if (!root) return;
+  const range = $('#tx-n'), out = $('#tx-n-out'), cost = $('#tx-cost'), body = $('#tx-body'), svg = $('#tx-svg'), ratio = $('#tx-ratio');
+  const STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+  const L = 20, LOH = 85000, MAXN = 10000;   // characters per part, LOH threshold in bytes
+  const fmtN = v => v.toLocaleString('en-AU');
+  function fmtB(b) {
+    if (b >= 1e9) return (b / 1e9).toFixed(2) + ' GB';
+    if (b >= 1e6) return (b / 1e6).toFixed(1) + ' MB';
+    if (b >= 1e3) return (b / 1e3).toFixed(1) + ' KB';
+    return Math.round(b) + ' B';
+  }
+  // += : pass i builds a new string of L*i chars and copies all of it
+  function plus(n) {
+    const firstBig = Math.ceil(LOH / (2 * L));
+    return { copied: 2 * L * n * (n + 1) / 2, allocs: n, loh: Math.max(0, n - firstBig + 1) };
+  }
+  // StringBuilder: chunks grow up to 8,000 chars; each char copied in once, then once more by ToString()
+  function builder(n) {
+    const total = L * n;
+    let cap = 16, chunks = 1;
+    while (cap < total) { cap += Math.max(16, Math.min(cap, 8000)); chunks++; }
+    return { copied: 4 * total, allocs: chunks + 1, loh: 2 * total >= LOH ? 1 : 0 };
+  }
+  const x = n => 60 + n / MAXN * 520;
+  const YMAX = plus(MAXN).copied;
+  const y = v => 190 - v / YMAX * 176;
+  const path = f => Array.from({ length: 51 }, (_, i) => {
+    const n = i * MAXN / 50;
+    return `${i ? 'L' : 'M'}${x(n).toFixed(1)},${y(f(n).copied).toFixed(1)}`;
+  }).join('');
+  const staticSvg = (() => {
+    const grid = [0, 0.5e9, 1e9, 1.5e9, 2e9].map(v =>
+      `<line class="tx-grid" x1="60" x2="580" y1="${y(v)}" y2="${y(v)}"/><text class="tx-lbl" x="54" y="${y(v) + 4}" text-anchor="end">${v ? (v / 1e9) + ' GB' : '0'}</text>`).join('');
+    const xs = [0, 2500, 5000, 7500, 10000].map(v => `<text class="tx-lbl" x="${x(v)}" y="210" text-anchor="middle">${fmtN(v)}</text>`).join('');
+    return grid + xs + `<text class="tx-lbl" x="580" y="${y(2e9) - 2}" text-anchor="end">bytes copied</text>` +
+      `<path class="tx-bad" d="${path(plus)}"/><path class="tx-good" d="${path(builder)}"/>`;
+  })();
+  function render() {
+    const n = STEPS[+range.value];
+    out.textContent = fmtN(n);
+    const p = plus(n), b = builder(n);
+    const max = Math.max(p.copied, b.copied);
+    const rows = [['+=', p, 'bad'], ['StringBuilder', b, 'good']];
+    cost.innerHTML = rows.map(([name, r, c]) =>
+      `<span>${esc(name)}</span><span class="bar"><i class="${c}" style="width:${Math.max(1, r.copied / max * 100).toFixed(1)}%"></i></span><span>${fmtB(r.copied)}</span>`).join('');
+    body.innerHTML = rows.map(([name, r]) =>
+      `<tr><td><code>${esc(name)}</code></td><td class="tx-num">${fmtN(Math.round(r.copied))} B</td><td class="tx-num">${fmtN(r.allocs)}</td><td class="tx-num">${fmtN(r.loh)}</td></tr>`).join('');
+    const k = p.copied / b.copied;
+    ratio.className = 'pill ' + (k >= 10 ? 'bad' : k >= 2 ? 'warn' : 'good');
+    ratio.textContent = `+= copies ${k >= 10 ? fmtN(Math.round(k)) : k.toFixed(1)}× more bytes`;
+    svg.innerHTML = staticSvg +
+      `<line class="tx-cur" x1="${x(n)}" x2="${x(n)}" y1="14" y2="190"/>` +
+      `<circle class="tx-dot-bad" cx="${x(n)}" cy="${y(p.copied)}" r="4.5"/><circle class="tx-dot-good" cx="${x(n)}" cy="${y(b.copied)}" r="4.5"/>`;
+  }
+  $$('#tx-pre button').forEach(btn => btn.addEventListener('click', () => {
+    range.value = STEPS.indexOf(+btn.dataset.n);
+    render();
+  }));
+  range.addEventListener('input', render);
+  render();
+})();
+
+/* ---------- streams: memory while reading a big file ---------- */
+(() => {
+  const root = $('#v-io-mem');
+  if (!root) return;
+  const svg = $('#io-svg'), btn = $('#io-play'), prog = $('#io-prog'), nowEl = $('#io-now'), peakEl = $('#io-peak'), note = $('#io-note');
+  const sizes = $$('#io-pre button');
+  let mode = 'all', size = 100, run = 0;
+  // illustrative memory (MB) at progress p (0..1) for a file of s MB
+  const memAll = (p, s) =>
+    p < 0.3 ? 2 * s * p / 0.3 :                                // reading into one string, 2 bytes per char
+    p < 0.45 ? 2 * s + 2.2 * s * (p - 0.3) / 0.15 :            // Split: every line copied again, plus the array
+    p < 0.95 ? 4.2 * s :                                        // processing: all of it stays alive
+    4.2 * s * (1 - (p - 0.95) / 0.05);                          // method returns, the GC frees it
+  const memLines = p => p >= 0.98 ? 0 : 0.2 + 0.25 * ((p * 40) % 1);   // buffer + current line, gen 0 saw-tooth
+  const mem = (m, p) => m === 'all' ? memAll(p, size) : memLines(p);
+  function fmtMB(v) {
+    if (v >= 1000) return (v / 1000).toFixed(1) + ' GB';
+    if (v >= 1) return Math.round(v) + ' MB';
+    if (v > 0) return Math.round(v * 1000) + ' KB';
+    return '0 MB';
+  }
+  const x = p => 60 + p * 520;
+  const yMax = () => 4.6 * size;
+  const y = v => 190 - v / yMax() * 176;
+  const path = (m, upTo) => {
+    const pts = [];
+    for (let i = 0; i <= 200; i++) { const p = i / 200; if (p > upTo + 1e-9) break; pts.push(`${pts.length ? 'L' : 'M'}${x(p).toFixed(1)},${y(mem(m, p)).toFixed(1)}`); }
+    return pts.join('');
+  };
+  function draw(p) {
+    const grid = [0, 1, 2, 3, 4].map(f => {
+      const v = size * f;
+      return `<line class="io-grid" x1="60" x2="580" y1="${y(v)}" y2="${y(v)}"/><text class="io-lbl" x="54" y="${y(v) + 4}" text-anchor="end">${fmtMB(v)}</text>`;
+    }).join('');
+    const xs = `<text class="io-lbl" x="60" y="210">start</text><text class="io-lbl" x="580" y="210" text-anchor="end">done</text>` +
+      `<text class="io-lbl" x="${x(0.15)}" y="210" text-anchor="middle">read</text><text class="io-lbl" x="${x(0.375)}" y="210" text-anchor="middle">split</text><text class="io-lbl" x="${x(0.7)}" y="210" text-anchor="middle">process</text>`;
+    const other = mode === 'all' ? 'lines' : 'all';
+    const cls = mode === 'all' ? 'io-bad' : 'io-good';
+    const v = mem(mode, p);
+    svg.innerHTML = grid + xs +
+      `<path class="io-ghost" d="${path(other, 1)}"/>` +
+      `<path class="${cls}" d="${path(mode, p)}"/>` +
+      `<circle class="${cls}-dot" cx="${x(p)}" cy="${y(v)}" r="4.5"/>`;
+    let peak = 0;
+    for (let i = 0; i <= 200 && i / 200 <= p + 1e-9; i++) peak = Math.max(peak, mem(mode, i / 200));
+    prog.textContent = Math.round(p * 100) + '%';
+    nowEl.textContent = fmtMB(v);
+    peakEl.textContent = fmtMB(peak);
+    note.className = 'pill ' + (mode === 'all' ? 'bad' : 'good');
+    note.textContent = mode === 'all' ? `One ${fmtMB(2 * size)} string on the Large Object Heap` : 'Small, short-lived line strings';
+  }
+  function reset() { ++run; btn.textContent = 'Play'; draw(1); }
+  async function play() {
+    const id = ++run;
+    btn.textContent = 'Replay';
+    for (let i = 0; i <= 100; i++) {
+      draw(i / 100);
+      await sleep(40);
+      if (id !== run) return;
+    }
+  }
+  mode = seg(root, 'm', m => { mode = m; reset(); }) || mode;
+  sizes.forEach(b => b.addEventListener('click', () => {
+    sizes.forEach(o => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
+    size = +b.dataset.mb;
+    reset();
+  }));
+  const on = sizes.find(b => b.getAttribute('aria-pressed') === 'true');
+  if (on) size = +on.dataset.mb;
+  btn.addEventListener('click', play);
+  draw(1);
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -6091,6 +7714,35 @@ function seg(root, attr, onPick) {
     ['dirty read', /\bdirty reads?\b/i, 'Reading a change another transaction has made but not committed. If that transaction rolls back, you have read a value that never officially existed.'],
     ['distributed transaction', /\bdistributed transactions?\b/i, 'One transaction that spans several connections, databases or servers. A coordinator such as MSDTC makes them all commit or all roll back together.'],
     ['optimistic concurrency', /\boptimistic concurrency\b/i, 'Letting people edit without locking the row, then checking at save time that nobody else changed it in between.'],
+    ['claim', /\bclaims?\b/i, 'One fact about a signed-in user, such as their name, role or broker id, carried in their cookie or token.'],
+    ['XSS', /\bXSS\b/, 'Cross-site scripting: an attacker gets their own script into your page, where it runs as the signed-in user.'],
+    ['CSRF', /\bCSRF\b/, 'Cross-site request forgery: another site makes the user’s browser send a request to your app, and the browser adds your cookie to it.'],
+    ['JWT', /\bJWTs?\b/, 'JSON Web Token: a signed piece of text listing facts about the caller. Anyone can read it, but only the issuer can create a valid one.'],
+    ['salt', /\bsalt(?:s|ed)?\b/i, 'Random bytes stored with each password hash, so the same password gives a different hash for every user.'],
+    ['keyset paging', /\bkeyset\b/i, 'Paging that asks for the rows after the last one the client saw, instead of counting rows from the top.'],
+    ['continuation token', /\bcontinuation tokens?\b/i, 'A value the API returns with each page that the client sends back to get the next page. The client treats it as opaque.'],
+    ['breaking change', /\bbreaking changes?\b/i, 'A change to an API that makes existing clients fail or misread the response, such as renaming or removing a field.'],
+    ['over-posting', /\bover-posting\b/i, 'When a request body sets properties the client was never meant to change, because the API bound it straight to an entity.'],
+    ['page lifecycle', /\bpage lifecycle\b/i, 'The fixed series of stages, such as Init, Load, PreRender and Render, that a Web Forms page runs on every request.'],
+    ['postback', /\bpost ?backs?\b/i, 'A Web Forms request where the page submits its own form back to itself, for example when a button is clicked.'],
+    ['ViewState', /\bViewState\b/, 'A hidden form field where Web Forms stores control values between requests. It travels to the browser and back on every postback.'],
+    ['control state', /\bcontrol state\b/i, 'A small part of ViewState that a control needs to work, such as a grid’s page number. It stays on even when ViewState is switched off.'],
+    ['COM', /\bCOM\b/, 'Component Object Model: an older Windows standard for calling components across languages, used by VB6 DLLs and classic ASP.'],
+    ['Runtime Callable Wrapper', /\bRuntime Callable Wrapper\b|\bRCWs?\b/, 'The .NET object that stands in for a COM object. It holds a reference to the COM object until it is released or collected.'],
+    ['late binding', /\blate binding\b|\blate-bound\b/i, 'Calling a member by name while the program runs, without the compiler checking that it exists. Mistakes only show up when that line runs.'],
+    ['STA', /\bSTA\b/, 'Single-threaded apartment: a COM model where an object lives on the thread that created it, and calls from other threads are passed to that thread. VB6 components use it.'],
+    ['ProgId', /\bProgId\b/i, 'The readable name a COM class is registered under, such as Lending.RiskGrader, used by CreateObject and Server.CreateObject.'],
+    ['boxing', /\b(?:un)?box(?:ing|ed)\b/i, 'Wrapping a value type, such as an int or decimal, in a new heap object so it can be stored as object. Unboxing is the cast that copies the value back out.'],
+    ['reflection', /\breflection\b/i, 'Reading type information while the app runs, such as finding a property by its name and reading its value, instead of naming the member in code.'],
+    ['covariance', /\bcovarian(?:ce|t)\b/i, 'Using a generic type with a more specific type argument where a less specific one is expected, such as IEnumerable<HomeLoan> as IEnumerable<Loan>. Marked with out.'],
+    ['contravariance', /\bcontravarian(?:ce|t)\b/i, 'The opposite of covariance: a generic type that only takes T in, such as Action<Loan>, can be used where Action<HomeLoan> is expected. Marked with in.'],
+    ['immutable', /\bimmutable\b/i, 'Cannot be changed after it is created. Methods that seem to change it return a new object instead.'],
+    ['code point', /\bcode points?\b/i, 'One numbered character in the Unicode standard, such as U+00E9 for é. Some letters you see on screen are made of two or more code points.'],
+    ['BOM', /\bBOM\b|\bbyte order mark\b/i, 'Byte order mark: a few invisible bytes at the start of a text file that say which encoding it uses. For UTF-8 they are EF BB BF.'],
+    ['mojibake', /\bmojibake\b/i, 'Garbled text, such as JosÃ© for José, caused by reading bytes with a different encoding from the one they were written in.'],
+    ['buffer', /\bbuffers?\b/i, 'A block of memory that holds data on its way in or out, so it can be read or written in chunks instead of a byte at a time.'],
+    ['flush', /\bflush(?:es|ed|ing)?\b/i, 'Write out whatever is waiting in a buffer, so it actually reaches the file or the network.'],
+    ['path traversal', /\bpath traversal\b/i, 'An attack that puts ..\\ or a full path in a file name to reach files outside the folder the app meant to use.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));

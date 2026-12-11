@@ -39,10 +39,19 @@ Format:
 
 ## Web APIs
 - Added Middleware pipeline, Caching, Configuration layers, Observability chapters with 5 live models.
+- Added Security & auth (CSRF/antiforgery model) and API design (offset vs keyset paging model) chapters.
 
 ## Your stack
 - Added Framework → modern .NET, JSON & XML, Regex safety chapters; moved VB.NET notes into this nav group.
+- Added WebForms survival (lifecycle + ViewState model) and COM & classic ASP interop (RCW release model) chapters; added VB.NET highlighter (`code.vb`).
 
 ## Learning tools
 - Glossary tooltips (TERMS) and Ctrl+K / "/" search.
 - Quiz per chapter (3 questions with why), Mark learned + progress, level filter, hide learned, copy-link and deep links per tip.
+- Study tools: review quiz from studied chapters, glossary page, printable cheat sheet, JSON progress backup/restore.
+
+## Generics & reflection
+- Added Generics & reflection chapter (5 tips: constraints, boxing, variance, reflection caching/trimming, default(T)) with reflection cost-bars live model.
+
+## Strings & streams
+- Added Strings & text (+= vs StringBuilder model) and Streams & files (ReadAllText vs ReadLines memory model) chapters.

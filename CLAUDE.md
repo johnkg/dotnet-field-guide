@@ -21,10 +21,10 @@ Published copy: https://claude.ai/artifact/18eZoTTXh1uZUREK398YQG (private artif
 
 | File | Holds |
 |---|---|
-| `index.html` | All content: hero, sticky chapter nav (search button + 6 groups: Intermediate, Advanced, Reliability, Web APIs, Your stack, Toolbox), 27 `<section class="sec">` chapters, each tip an `<article class="tip">` |
+| `index.html` | All content: hero, sticky chapter nav (search button + 6 groups: Intermediate, Advanced, Reliability, Web APIs, Your stack, Toolbox), 34 `<section class="sec">` chapters, each tip an `<article class="tip">` |
 | `css/styles.css` | Base reset, theme tokens (light + dark), layout, one CSS block per live model, search overlay, glossary tooltip, study bar, quiz |
 | `js/quizzes.js` | `QUIZ['<section id>'] = [{ q, options[4], answer, why }]`, 3 questions per chapter. Loaded before `app.js` |
-| `js/app.js` | One IIFE: C#/XML/SQL highlighters, copy buttons, `seg()` toggle helper, one block per live model, learning tools (tip ids, learned, level filter, links, quizzes), glossary (`TERMS`, exposed as `window.DFG_TERMS`), search, study tools (review quiz, glossary page, cheat sheet, backup), nav highlight |
+| `js/app.js` | One IIFE: C#/VB/XML/SQL highlighters, copy buttons, `seg()` toggle helper, one block per live model, learning tools (tip ids, learned, level filter, links, quizzes), glossary (`TERMS`, exposed as `window.DFG_TERMS`), search, study tools (review quiz, glossary page, cheat sheet, backup), nav highlight |
 | `tools/build-artifact.js` | Inlines css + js into one file for the claude.ai artifact |
 
 No build step, no dependencies. Only external resource is Google Fonts (with system fallbacks).
@@ -53,7 +53,8 @@ Open `index.html` directly in a browser.
 
 ## Code samples
 
-- Write samples inside `<pre><code class="cs">` (C#) or `<code class="xml">`. The JS highlights them at load.
+- Write samples inside `<pre><code class="cs">` (C#), `class="vb"` (VB.NET), `class="sql"` (T-SQL) or `class="xml"`. The JS highlights them at load.
+- Publishing refuses a literal U+FFFD (�): write `&#xFFFD;` in the HTML.
 - Escape `<` as `&lt;` and `&` as `&amp;` inside the HTML (generics like `Task&lt;T&gt;`).
 - Copy buttons are added automatically to every `<pre>`.
 

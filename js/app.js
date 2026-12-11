@@ -45,6 +45,25 @@ function hlSql(src) {
   return out + esc(src.slice(last));
 }
 $$('code.sql').forEach(c => { c.innerHTML = hlSql(c.textContent); });
+// VB.NET: ' comments, "" escapes, case-insensitive keywords
+const VBKW = new Set(('addhandler addressof and andalso as async await boolean byref byte byval call case catch cbool cdec cint class const cstr ctype date decimal declare dim directcast do double each else elseif end enum erase error event exit false finally for friend function get gettype global handles if implements imports in inherits integer interface is isnot let lib like long loop me mod module mustinherit mustoverride mybase myclass namespace narrowing new next not nothing notinheritable notoverridable object of on option optional or orelse overloads overridable overrides paramarray partial private property protected public raiseevent readonly redim removehandler resume return select set shadows shared short single static step stop strict string structure sub synclock then throw to true try trycast typeof until using when while widening with withevents writeonly xor yield').split(' '));
+function hlVb(src) {
+  const re = /('[^\n]*|\bREM\b[^\n]*)|("(?:[^"\n]|"")*"c?)|(&lt;|<)([A-Z]\w*(?:\((?:[^()]|\([^()]*\))*\))?)(>)|\b(\d[\d_]*(?:\.\d+)?[DRSIL@!#%&]?)\b|\b([A-Za-z_]\w*)\b/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const [t, com, str, , attr, , num, id] = m;
+    if (com) out += `<span class="t-com">${esc(t)}</span>`;
+    else if (str) out += `<span class="t-str">${esc(t)}</span>`;
+    else if (attr) out += `<span class="t-attr">${esc(t)}</span>`;
+    else if (num) out += `<span class="t-num">${t}</span>`;
+    else if (VBKW.has(id.toLowerCase())) out += `<span class="t-kw">${t}</span>`;
+    else out += t;
+    last = re.lastIndex;
+  }
+  return out + esc(src.slice(last));
+}
+$$('code.vb').forEach(c => { c.innerHTML = hlVb(c.textContent); });
 
 /* ---------- copy buttons ---------- */
 function selectNode(el) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
@@ -2012,6 +2031,494 @@ function seg(root, attr, onPick) {
   render(seg(fig, 'm', render));
 })();
 
+/* ---------- CSRF forged post (security) ---------- */
+(() => {
+  const root = $('#v-sc-csrf');
+  if (!root) return;
+  const req = $('#sc-req'), steps = $('#sc-steps'), res = $('#sc-res'), why = $('#sc-why'), btn = $('#sc-play');
+  const bx = { evil: $('#sc-b-evil'), browser: $('#sc-b-browser'), app: $('#sc-b-app') };
+  let af = 'off', ss = 'none', run = 0;
+
+  // steps: [box, tone, text]; out: [pill class, label, explanation]
+  function scenario() {
+    const cookie = ss === 'none';
+    const s = [
+      ['browser', '', 'The broker signs in to app.lender.example. The browser stores the sign-in cookie.'],
+      ['evil', '', 'In another tab, the broker opens win-a-prize.example. A hidden form there posts itself to the lending app.'],
+      cookie
+        ? ['browser', 'bad', 'The browser attaches the sign-in cookie, because it is marked SameSite=None.']
+        : ['browser', 'good', 'The browser leaves the sign-in cookie off: SameSite=Lax holds it back on a cross-site POST.']
+    ];
+    let out;
+    if (!cookie) {
+      s.push(['app', 'good', 'The app sees no signed-in user and sends the request to the sign-in page.']);
+      out = af === 'on'
+        ? ['good', '302 · to sign-in', 'Stopped by the browser. If the cookie ever does get through, the token check is still waiting.']
+        : ['warn', '302 · to sign-in', 'The browser saved you this time. A sibling subdomain, an old browser, or a GET that changes data would get the cookie through.'];
+    } else if (af === 'off') {
+      s.push(['app', 'bad', 'The cookie is valid and nothing else is checked, so the app runs the action as the broker.']);
+      out = ['bad', '200 · Disbursement approved', '$250,000 sent to the attacker’s payee. Nothing in the request showed it came from another site.'];
+    } else {
+      s.push(['app', 'good', 'The cookie is valid, but the form has no __RequestVerificationToken. The attacker’s page had no way to read one.']);
+      out = ['good', '400 · Bad Request', 'Rejected before the handler ran. No money moved.'];
+    }
+    return { cookie, s, out };
+  }
+
+  function renderReq(sc) {
+    const lines = [
+      esc('POST /loans/1042/disburse HTTP/1.1'),
+      esc('Host: app.lender.example'),
+      esc('Origin: https://win-a-prize.example'),
+      esc('Content-Type: application/x-www-form-urlencoded'),
+      sc.cookie
+        ? `<span class="sc-hit">${esc('Cookie: .AspNetCore.Cookies=CfDJ8Nq4…')}</span>  <span class="cm">${esc('<- rides along')}</span>`
+        : `<span class="cm">${esc('(no Cookie header: SameSite=Lax kept it at home)')}</span>`,
+      '',
+      esc('amount=250000&payee=attacker'),
+      af === 'on'
+        ? `<span class="sc-miss">${esc('(no __RequestVerificationToken field: the other site cannot read it)')}</span>`
+        : `<span class="cm">${esc('(antiforgery off: nothing looks for a token)')}</span>`
+    ];
+    req.innerHTML = lines.join('\n');
+  }
+
+  const li = (st, anim) => `<li class="${st[1] ? 'sc-' + st[1] : ''}${anim ? ' pop' : ''}">${esc(st[2])}</li>`;
+
+  function clearBoxes() { Object.values(bx).forEach(b => b.classList.remove('ping', 'recv', 'sc-hurt')); }
+
+  function setOut(out) {
+    res.className = 'pill ' + out[0]; res.textContent = out[1]; why.textContent = out[2];
+    bx.app.classList.add(out[0] === 'bad' ? 'sc-hurt' : 'recv');
+  }
+
+  async function play(animate) {
+    const id = ++run, sc = scenario();
+    renderReq(sc);
+    clearBoxes();
+    if (!animate) { steps.innerHTML = sc.s.map(st => li(st, false)).join(''); setOut(sc.out); return; }
+    steps.innerHTML = '';
+    res.className = 'pill'; res.textContent = 'Sending…'; why.textContent = '';
+    for (const st of sc.s) {
+      if (id !== run) return;
+      clearBoxes();
+      bx[st[0]].classList.add('ping');
+      steps.insertAdjacentHTML('beforeend', li(st, true));
+      await sleep(750);
+    }
+    if (id !== run) return;
+    clearBoxes();
+    setOut(sc.out);
+  }
+
+  af = seg(root, 'm', v => { af = v; play(false); });
+  ss = seg(root, 's', v => { ss = v; play(false); });
+  btn.addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- offset vs keyset paging (apidesign) ---------- */
+(() => {
+  const root = $('#v-ap-page');
+  if (!root) return;
+  const SIZE = 4, START = [120, 119, 118, 117, 116, 115, 114, 113, 112, 111], ADDED = [122, 121], REMOVED = [119, 118];
+  const p1El = $('#ap-p1'), evEl = $('#ap-ev'), p2El = $('#ap-p2'), listEl = $('#ap-list'), sqlEl = $('#ap-sql'), res = $('#ap-res'), note = $('#ap-note'), btn = $('#ap-play');
+  let mode = 'offset', ev = 'add', run = 0;
+
+  function compute() {
+    const page1 = START.slice(0, SIZE), last = page1[SIZE - 1];
+    const added = ev === 'add' ? ADDED : [], removed = ev === 'del' ? REMOVED : [];
+    const now = [...added, ...START.filter(id => !removed.includes(id))];
+    const page2 = mode === 'offset' ? now.slice(SIZE, SIZE * 2) : now.filter(id => id < last).slice(0, SIZE);
+    const dups = page2.filter(id => page1.includes(id));
+    const expected = now.filter(id => id < last).slice(0, SIZE);
+    const low = Math.min(...page2);
+    const skipped = expected.filter(id => !page2.includes(id) && id > low);
+    return { page1, last, added, removed, page2, dups, skipped };
+  }
+
+  const chip = (id, cls, anim, i) => `<span class="chip ${cls}${anim ? ' pop' : ''}"${anim ? ` style="animation-delay:${(i * 0.09).toFixed(2)}s"` : ''}>#${id}</span>`;
+  const wait = t => `<span class="ap-wait">${esc(t)}</span>`;
+
+  function sqlText(c) {
+    return mode === 'offset'
+      ? `-- page 2: skip the first ${SIZE} rows of the list as it is now\nSELECT Id, Applicant FROM dbo.Applications\nORDER BY Id DESC\nOFFSET ${SIZE} ROWS FETCH NEXT ${SIZE} ROWS ONLY;`
+      : `-- page 2: the ${SIZE} rows after the last Id the client saw\nSELECT TOP (${SIZE}) Id, Applicant FROM dbo.Applications\nWHERE Id < @LastId          -- @LastId = ${c.last}, from the continuation token\nORDER BY Id DESC;`;
+  }
+
+  // stage 0: page 1 read; 1: rows change; 2: page 2 read
+  function draw(stage, anim) {
+    const c = compute();
+    p1El.innerHTML = c.page1.map((id, i) => chip(id, 'c1', anim && stage === 0, i)).join('');
+
+    if (stage < 1) evEl.innerHTML = wait('waiting…');
+    else if (ev === 'add') evEl.innerHTML = c.added.map((id, i) => chip(id, 'c4', anim && stage === 1, i)).join('') + wait('submitted');
+    else evEl.innerHTML = c.removed.map((id, i) => chip(id, 'ap-gone', anim && stage === 1, i)).join('') + wait('withdrawn, deleted');
+
+    const all = stage >= 1 ? [...c.added, ...START] : START;
+    listEl.innerHTML = all.map(id => {
+      let cls = 'ap-plain';
+      if (stage >= 1 && c.removed.includes(id)) cls = 'ap-gone';
+      else if (stage >= 2 && c.dups.includes(id)) cls = 'ap-dup';
+      else if (stage >= 2 && c.skipped.includes(id)) cls = 'ap-skip';
+      else if (stage >= 2 && c.page2.includes(id)) cls = 'c2';
+      else if (c.page1.includes(id)) cls = 'c1';
+      else if (c.added.includes(id)) cls = 'c4';
+      return chip(id, cls, anim && stage === 1 && c.added.includes(id), 0);
+    }).join('');
+
+    if (stage < 2) {
+      p2El.innerHTML = wait('not read yet');
+      res.className = 'pill'; res.textContent = 'Reading…'; note.textContent = '';
+    } else {
+      p2El.innerHTML = c.page2.map((id, i) => chip(id, c.dups.includes(id) ? 'ap-dup' : 'c2', anim, i)).join('');
+      if (c.dups.length) { res.className = 'pill bad'; res.textContent = c.dups.length + ' rows shown twice'; note.textContent = 'Shown on both pages: ' + c.dups.map(id => '#' + id).join(', '); }
+      else if (c.skipped.length) { res.className = 'pill bad'; res.textContent = c.skipped.length + ' rows never shown'; note.textContent = 'Skipped between the pages: ' + c.skipped.map(id => '#' + id).join(', '); }
+      else { res.className = 'pill good'; res.textContent = 'The right next ' + SIZE + ' rows'; note.textContent = 'Nothing repeated, nothing missed.'; }
+    }
+    sqlEl.innerHTML = hlSql(sqlText(c));
+  }
+
+  async function play() {
+    const id = ++run;
+    for (let stage = 0; stage <= 2; stage++) {
+      if (id !== run) return;
+      draw(stage, true);
+      if (stage < 2) await sleep(900);
+    }
+  }
+  function still() { ++run; draw(2, false); }
+
+  mode = seg(root, 'm', v => { mode = v; still(); });
+  ev = seg(root, 'e', v => { ev = v; still(); });
+  btn.addEventListener('click', play);
+  still();
+})();
+
+/* ---------- Web Forms page lifecycle + ViewState meter ---------- */
+(() => {
+  const fig = $('#v-wf-life');
+  if (!fig) return;
+  const list = $('#wf-stages'), note = $('#wf-note'), btn = $('#wf-play');
+  const dbEl = $('#wf-db'), fromEl = $('#wf-from');
+  const VS_ON = 52800, VS_OFF = 1240, GRID_HTML = 64000, SCALE = 64000;   // illustrative bytes
+  const B = n => n.toLocaleString('en-AU') + ' B';
+  const STAGES = [
+    { k: 'preinit', name: 'PreInit', runs: () => true,
+      note: () => 'Set the master page or theme here. Nothing from the form or ViewState is available yet.' },
+    { k: 'init', name: 'Init', runs: () => true,
+      note: () => 'Controls from the markup exist with their markup values. Create dynamic controls here, on every request.' },
+    { k: 'loadvs', name: 'LoadViewState', runs: m => m === 'post',
+      note: (m, v) => m === 'get' ? 'Skipped: a first load has no __VIEWSTATE to read.'
+        : v === 'on' ? 'Reads __VIEWSTATE: the grid rebuilds its 200 rows without touching the database. Posted form values load straight after.'
+        : 'Reads __VIEWSTATE, but the grid saved nothing, so it is empty until you bind it. Posted form values load straight after.' },
+    { k: 'load', name: 'Load', runs: () => true,
+      note: (m, v) => m === 'get' ? 'IsPostBack is False: load the loans (1 database call) and bind the grid.'
+        : v === 'on' ? 'IsPostBack is True: skip binding. The grid already has its rows from ViewState.'
+        : 'The grid is empty, so bind it again on every request (1 database call), before the click handlers run.' },
+    { k: 'events', name: 'Postback events', runs: m => m === 'post',
+      note: m => m === 'get' ? 'Skipped: nothing was clicked.'
+        : 'btnApprove_Click or gvLoans_RowCommand runs now, after Load, so it sees the values the user posted.' },
+    { k: 'prerender', name: 'PreRender', runs: () => true,
+      note: () => 'Last chance to change what the page shows, after every click handler. Tasks from RegisterAsyncTask run straight after this stage.' },
+    { k: 'savevs', name: 'SaveViewState', runs: () => true,
+      note: (m, v) => v === 'on' ? 'Writes the grid rows and other changed values into __VIEWSTATE: ' + B(VS_ON) + '.'
+        : 'The grid is left out, so __VIEWSTATE holds only the other controls: ' + B(VS_OFF) + '.' },
+    { k: 'render', name: 'Render', runs: () => true,
+      note: () => 'Writes the HTML: ' + B(GRID_HTML) + ' for the grid, plus the hidden __VIEWSTATE field.' }
+  ];
+  list.innerHTML = STAGES.map(s => `<li class="wf-st" data-k="${s.k}"><button type="button" data-k="${s.k}" aria-pressed="false"><b>${s.name}</b><small></small></button></li>`).join('');
+  const items = $$('.wf-st', list);
+  let run = 0, sel = 'load', cur = null;
+  let mode = seg(fig, 'm', m => { mode = m; ++run; cur = null; update(); });
+  let vs = seg(fig, 'v', v => { vs = v; ++run; cur = null; update(); });
+
+  function setBar(id, bytes, cls) {
+    const i = $('#' + id);
+    i.style.width = Math.min(100, bytes / SCALE * 100) + '%';
+    if (cls) i.className = cls;
+    $('#' + id + '-v').textContent = B(bytes);
+  }
+  function update() {
+    items.forEach((li, idx) => {
+      const s = STAGES[idx], runs = s.runs(mode);
+      li.classList.toggle('wf-skip', !runs);
+      li.classList.toggle('wf-sel', s.k === sel);
+      li.classList.toggle('wf-cur', s.k === cur);
+      $('button', li).setAttribute('aria-pressed', s.k === sel ? 'true' : 'false');
+      $('small', li).textContent = runs ? 'runs' : 'skipped';
+    });
+    const s = STAGES.find(x => x.k === sel);
+    note.innerHTML = `<b>${esc(s.name)}</b> ${esc(s.note(mode, vs))}`;
+    const size = vs === 'on' ? VS_ON : VS_OFF, sizeCls = vs === 'on' ? 'bad' : 'good';
+    setBar('wf-down', size, sizeCls);
+    setBar('wf-up', mode === 'post' ? size : 0, sizeCls);
+    setBar('wf-html', GRID_HTML);
+    const fromVs = mode === 'post' && vs === 'on';
+    dbEl.textContent = fromVs ? '0' : '1';
+    fromEl.textContent = fromVs ? 'ViewState' : 'database';
+  }
+  list.addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]');
+    if (!b) return;
+    ++run; cur = null; sel = b.dataset.k; update();
+  });
+  btn.addEventListener('click', async () => {
+    const id = ++run;
+    for (const s of STAGES) {
+      sel = cur = s.k; update();
+      await sleep(s.runs(mode) ? 1100 : 500);
+      if (id !== run) return;
+    }
+    cur = null; update();
+  });
+  update();
+})();
+
+/* ---------- COM objects: release vs leave to the GC ---------- */
+(() => {
+  const fig = $('#v-ci-rcw');
+  if (!fig) return;
+  const chart = $('#ci-chart'), btn = $('#ci-play');
+  const reqEl = $('#ci-req'), liveEl = $('#ci-live'), peakEl = $('#ci-peak'), verdict = $('#ci-verdict');
+  const N = 60, GC_AT = 40, PER = 3, MAX = 120;   // GC runs after request 40 (illustrative)
+  const LEAK = { release: 0, dots: 1, gc: 3 };
+  const VERDICT = {
+    release: ['good', 'Flat: every object released when the request ends'],
+    dots: ['warn', 'Climbs by 1 per request: the hidden schedule wrapper'],
+    gc: ['bad', 'Climbs by 3 per request until a GC happens to run']
+  };
+  chart.innerHTML = Array.from({ length: N }, (_, k) =>
+    `<span class="ci-col${k === GC_AT ? ' ci-gc' : ''}"><i class="ci-fly"></i><i class="ci-leak"></i></span>`).join('');
+  const cols = $$('.ci-col', chart);
+  let mode = 'release', shown = N, playing = false, visible = true, timer = 0;
+
+  // leaked objects still alive when request i (1-based) starts
+  const leakedBefore = i => LEAK[mode] * (i <= GC_AT ? i - 1 : i - 1 - GC_AT);
+
+  function draw() {
+    let peak = 0;
+    cols.forEach((c, k) => {
+      const i = k + 1, on = i <= shown, leak = on ? leakedBefore(i) : 0;
+      c.classList.toggle('ci-future', !on);
+      c.children[0].style.height = (on ? PER / MAX * 100 : 0) + '%';
+      c.children[1].style.height = leak / MAX * 100 + '%';
+      if (on) peak = Math.max(peak, leak + PER);
+    });
+    reqEl.textContent = shown;
+    liveEl.textContent = shown ? leakedBefore(shown + 1) : 0;
+    peakEl.textContent = peak;
+    const [cls, text] = VERDICT[mode];
+    verdict.className = 'pill ' + cls;
+    verdict.textContent = text;
+    btn.textContent = playing ? 'Pause' : 'Play';
+  }
+  function step() {
+    shown++;
+    if (shown >= N) { shown = N; playing = false; sync(); }
+    draw();
+  }
+  function sync() {
+    const want = playing && visible;
+    if (want && !timer) timer = setInterval(step, 120);
+    else if (!want && timer) { clearInterval(timer); timer = 0; }
+  }
+  mode = seg(fig, 'm', m => { mode = m; playing = false; shown = N; sync(); draw(); }) || mode;
+  btn.addEventListener('click', () => {
+    if (playing) { playing = false; sync(); draw(); return; }
+    if (shown >= N) shown = 0;
+    if (RM) { shown = N; draw(); return; }
+    playing = true; sync(); draw();
+  });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => { visible = e.isIntersecting; sync(); }), { threshold: 0.2 }).observe(fig);
+  }
+  draw();
+})();
+
+/* ---------- generics: reflection cost bars ---------- */
+(() => {
+  const root = $('#v-gn-cost');
+  if (!root) return;
+  const box = $('#gn-bars', root), done = $('#gn-done', root), btn = $('#gn-play', root);
+  // illustrative relative cost per call, direct = 1
+  const ROWS = [
+    { name: 'direct call', note: 'plain C#', x: 1 },
+    { name: 'GetProperty + GetValue', note: 'name lookup, type checks, boxing: every call', x: 150 },
+    { name: 'cached PropertyInfo', note: 'type checks and boxing: every call', x: 30 },
+    { name: 'typed delegate', note: 'reflection once, then a normal call', x: 2 },
+    { name: 'source-generated', note: 'plain C# written at build time', x: 1 }
+  ];
+  const MAX = Math.max(...ROWS.map(r => r.x));
+  const pct = v => Math.max(1, v / MAX * 100);
+  box.innerHTML = ROWS.map((r, i) => `<span class="gn-lbl">${esc(r.name)}<small>${esc(r.note)}</small></span>`
+    + `<div class="bar"><i class="${r.x > 10 ? 'bad' : 'good'}" data-i="${i}"></i></div>`
+    + `<span class="gn-x" data-i="${i}"></span>`).join('');
+  const bars = $$('.bar i', box), vals = $$('.gn-x', box);
+  function show(t) {   // t = elapsed time, in units of one direct call's million calls
+    let n = 0;
+    ROWS.forEach((r, i) => {
+      const fin = t >= r.x;
+      bars[i].style.width = pct(Math.min(t, r.x)) + '%';
+      vals[i].textContent = fin ? r.x + '×' : 'running…';
+      if (fin) n++;
+    });
+    done.textContent = n + ' of ' + ROWS.length;
+  }
+  let run = 0;
+  async function play() {
+    const id = ++run;
+    btn.disabled = true;
+    const steps = 60;
+    for (let s = 0; s <= steps; s++) {
+      if (id !== run) return;
+      show(MAX * s / steps);
+      await sleep(45);
+    }
+    if (id === run) btn.disabled = false;
+  }
+  btn.addEventListener('click', play);
+  show(MAX);
+})();
+
+/* ---------- strings: += vs StringBuilder ---------- */
+(() => {
+  const root = $('#v-tx-concat');
+  if (!root) return;
+  const range = $('#tx-n'), out = $('#tx-n-out'), cost = $('#tx-cost'), body = $('#tx-body'), svg = $('#tx-svg'), ratio = $('#tx-ratio');
+  const STEPS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+  const L = 20, LOH = 85000, MAXN = 10000;   // characters per part, LOH threshold in bytes
+  const fmtN = v => v.toLocaleString('en-AU');
+  function fmtB(b) {
+    if (b >= 1e9) return (b / 1e9).toFixed(2) + ' GB';
+    if (b >= 1e6) return (b / 1e6).toFixed(1) + ' MB';
+    if (b >= 1e3) return (b / 1e3).toFixed(1) + ' KB';
+    return Math.round(b) + ' B';
+  }
+  // += : pass i builds a new string of L*i chars and copies all of it
+  function plus(n) {
+    const firstBig = Math.ceil(LOH / (2 * L));
+    return { copied: 2 * L * n * (n + 1) / 2, allocs: n, loh: Math.max(0, n - firstBig + 1) };
+  }
+  // StringBuilder: chunks grow up to 8,000 chars; each char copied in once, then once more by ToString()
+  function builder(n) {
+    const total = L * n;
+    let cap = 16, chunks = 1;
+    while (cap < total) { cap += Math.max(16, Math.min(cap, 8000)); chunks++; }
+    return { copied: 4 * total, allocs: chunks + 1, loh: 2 * total >= LOH ? 1 : 0 };
+  }
+  const x = n => 60 + n / MAXN * 520;
+  const YMAX = plus(MAXN).copied;
+  const y = v => 190 - v / YMAX * 176;
+  const path = f => Array.from({ length: 51 }, (_, i) => {
+    const n = i * MAXN / 50;
+    return `${i ? 'L' : 'M'}${x(n).toFixed(1)},${y(f(n).copied).toFixed(1)}`;
+  }).join('');
+  const staticSvg = (() => {
+    const grid = [0, 0.5e9, 1e9, 1.5e9, 2e9].map(v =>
+      `<line class="tx-grid" x1="60" x2="580" y1="${y(v)}" y2="${y(v)}"/><text class="tx-lbl" x="54" y="${y(v) + 4}" text-anchor="end">${v ? (v / 1e9) + ' GB' : '0'}</text>`).join('');
+    const xs = [0, 2500, 5000, 7500, 10000].map(v => `<text class="tx-lbl" x="${x(v)}" y="210" text-anchor="middle">${fmtN(v)}</text>`).join('');
+    return grid + xs + `<text class="tx-lbl" x="580" y="${y(2e9) - 2}" text-anchor="end">bytes copied</text>` +
+      `<path class="tx-bad" d="${path(plus)}"/><path class="tx-good" d="${path(builder)}"/>`;
+  })();
+  function render() {
+    const n = STEPS[+range.value];
+    out.textContent = fmtN(n);
+    const p = plus(n), b = builder(n);
+    const max = Math.max(p.copied, b.copied);
+    const rows = [['+=', p, 'bad'], ['StringBuilder', b, 'good']];
+    cost.innerHTML = rows.map(([name, r, c]) =>
+      `<span>${esc(name)}</span><span class="bar"><i class="${c}" style="width:${Math.max(1, r.copied / max * 100).toFixed(1)}%"></i></span><span>${fmtB(r.copied)}</span>`).join('');
+    body.innerHTML = rows.map(([name, r]) =>
+      `<tr><td><code>${esc(name)}</code></td><td class="tx-num">${fmtN(Math.round(r.copied))} B</td><td class="tx-num">${fmtN(r.allocs)}</td><td class="tx-num">${fmtN(r.loh)}</td></tr>`).join('');
+    const k = p.copied / b.copied;
+    ratio.className = 'pill ' + (k >= 10 ? 'bad' : k >= 2 ? 'warn' : 'good');
+    ratio.textContent = `+= copies ${k >= 10 ? fmtN(Math.round(k)) : k.toFixed(1)}× more bytes`;
+    svg.innerHTML = staticSvg +
+      `<line class="tx-cur" x1="${x(n)}" x2="${x(n)}" y1="14" y2="190"/>` +
+      `<circle class="tx-dot-bad" cx="${x(n)}" cy="${y(p.copied)}" r="4.5"/><circle class="tx-dot-good" cx="${x(n)}" cy="${y(b.copied)}" r="4.5"/>`;
+  }
+  $$('#tx-pre button').forEach(btn => btn.addEventListener('click', () => {
+    range.value = STEPS.indexOf(+btn.dataset.n);
+    render();
+  }));
+  range.addEventListener('input', render);
+  render();
+})();
+
+/* ---------- streams: memory while reading a big file ---------- */
+(() => {
+  const root = $('#v-io-mem');
+  if (!root) return;
+  const svg = $('#io-svg'), btn = $('#io-play'), prog = $('#io-prog'), nowEl = $('#io-now'), peakEl = $('#io-peak'), note = $('#io-note');
+  const sizes = $$('#io-pre button');
+  let mode = 'all', size = 100, run = 0;
+  // illustrative memory (MB) at progress p (0..1) for a file of s MB
+  const memAll = (p, s) =>
+    p < 0.3 ? 2 * s * p / 0.3 :                                // reading into one string, 2 bytes per char
+    p < 0.45 ? 2 * s + 2.2 * s * (p - 0.3) / 0.15 :            // Split: every line copied again, plus the array
+    p < 0.95 ? 4.2 * s :                                        // processing: all of it stays alive
+    4.2 * s * (1 - (p - 0.95) / 0.05);                          // method returns, the GC frees it
+  const memLines = p => p >= 0.98 ? 0 : 0.2 + 0.25 * ((p * 40) % 1);   // buffer + current line, gen 0 saw-tooth
+  const mem = (m, p) => m === 'all' ? memAll(p, size) : memLines(p);
+  function fmtMB(v) {
+    if (v >= 1000) return (v / 1000).toFixed(1) + ' GB';
+    if (v >= 1) return Math.round(v) + ' MB';
+    if (v > 0) return Math.round(v * 1000) + ' KB';
+    return '0 MB';
+  }
+  const x = p => 60 + p * 520;
+  const yMax = () => 4.6 * size;
+  const y = v => 190 - v / yMax() * 176;
+  const path = (m, upTo) => {
+    const pts = [];
+    for (let i = 0; i <= 200; i++) { const p = i / 200; if (p > upTo + 1e-9) break; pts.push(`${pts.length ? 'L' : 'M'}${x(p).toFixed(1)},${y(mem(m, p)).toFixed(1)}`); }
+    return pts.join('');
+  };
+  function draw(p) {
+    const grid = [0, 1, 2, 3, 4].map(f => {
+      const v = size * f;
+      return `<line class="io-grid" x1="60" x2="580" y1="${y(v)}" y2="${y(v)}"/><text class="io-lbl" x="54" y="${y(v) + 4}" text-anchor="end">${fmtMB(v)}</text>`;
+    }).join('');
+    const xs = `<text class="io-lbl" x="60" y="210">start</text><text class="io-lbl" x="580" y="210" text-anchor="end">done</text>` +
+      `<text class="io-lbl" x="${x(0.15)}" y="210" text-anchor="middle">read</text><text class="io-lbl" x="${x(0.375)}" y="210" text-anchor="middle">split</text><text class="io-lbl" x="${x(0.7)}" y="210" text-anchor="middle">process</text>`;
+    const other = mode === 'all' ? 'lines' : 'all';
+    const cls = mode === 'all' ? 'io-bad' : 'io-good';
+    const v = mem(mode, p);
+    svg.innerHTML = grid + xs +
+      `<path class="io-ghost" d="${path(other, 1)}"/>` +
+      `<path class="${cls}" d="${path(mode, p)}"/>` +
+      `<circle class="${cls}-dot" cx="${x(p)}" cy="${y(v)}" r="4.5"/>`;
+    let peak = 0;
+    for (let i = 0; i <= 200 && i / 200 <= p + 1e-9; i++) peak = Math.max(peak, mem(mode, i / 200));
+    prog.textContent = Math.round(p * 100) + '%';
+    nowEl.textContent = fmtMB(v);
+    peakEl.textContent = fmtMB(peak);
+    note.className = 'pill ' + (mode === 'all' ? 'bad' : 'good');
+    note.textContent = mode === 'all' ? `One ${fmtMB(2 * size)} string on the Large Object Heap` : 'Small, short-lived line strings';
+  }
+  function reset() { ++run; btn.textContent = 'Play'; draw(1); }
+  async function play() {
+    const id = ++run;
+    btn.textContent = 'Replay';
+    for (let i = 0; i <= 100; i++) {
+      draw(i / 100);
+      await sleep(40);
+      if (id !== run) return;
+    }
+  }
+  mode = seg(root, 'm', m => { mode = m; reset(); }) || mode;
+  sizes.forEach(b => b.addEventListener('click', () => {
+    sizes.forEach(o => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
+    size = +b.dataset.mb;
+    reset();
+  }));
+  const on = sizes.find(b => b.getAttribute('aria-pressed') === 'true');
+  if (on) size = +on.dataset.mb;
+  btn.addEventListener('click', play);
+  draw(1);
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -2261,6 +2768,35 @@ function seg(root, attr, onPick) {
     ['dirty read', /\bdirty reads?\b/i, 'Reading a change another transaction has made but not committed. If that transaction rolls back, you have read a value that never officially existed.'],
     ['distributed transaction', /\bdistributed transactions?\b/i, 'One transaction that spans several connections, databases or servers. A coordinator such as MSDTC makes them all commit or all roll back together.'],
     ['optimistic concurrency', /\boptimistic concurrency\b/i, 'Letting people edit without locking the row, then checking at save time that nobody else changed it in between.'],
+    ['claim', /\bclaims?\b/i, 'One fact about a signed-in user, such as their name, role or broker id, carried in their cookie or token.'],
+    ['XSS', /\bXSS\b/, 'Cross-site scripting: an attacker gets their own script into your page, where it runs as the signed-in user.'],
+    ['CSRF', /\bCSRF\b/, 'Cross-site request forgery: another site makes the user’s browser send a request to your app, and the browser adds your cookie to it.'],
+    ['JWT', /\bJWTs?\b/, 'JSON Web Token: a signed piece of text listing facts about the caller. Anyone can read it, but only the issuer can create a valid one.'],
+    ['salt', /\bsalt(?:s|ed)?\b/i, 'Random bytes stored with each password hash, so the same password gives a different hash for every user.'],
+    ['keyset paging', /\bkeyset\b/i, 'Paging that asks for the rows after the last one the client saw, instead of counting rows from the top.'],
+    ['continuation token', /\bcontinuation tokens?\b/i, 'A value the API returns with each page that the client sends back to get the next page. The client treats it as opaque.'],
+    ['breaking change', /\bbreaking changes?\b/i, 'A change to an API that makes existing clients fail or misread the response, such as renaming or removing a field.'],
+    ['over-posting', /\bover-posting\b/i, 'When a request body sets properties the client was never meant to change, because the API bound it straight to an entity.'],
+    ['page lifecycle', /\bpage lifecycle\b/i, 'The fixed series of stages, such as Init, Load, PreRender and Render, that a Web Forms page runs on every request.'],
+    ['postback', /\bpost ?backs?\b/i, 'A Web Forms request where the page submits its own form back to itself, for example when a button is clicked.'],
+    ['ViewState', /\bViewState\b/, 'A hidden form field where Web Forms stores control values between requests. It travels to the browser and back on every postback.'],
+    ['control state', /\bcontrol state\b/i, 'A small part of ViewState that a control needs to work, such as a grid’s page number. It stays on even when ViewState is switched off.'],
+    ['COM', /\bCOM\b/, 'Component Object Model: an older Windows standard for calling components across languages, used by VB6 DLLs and classic ASP.'],
+    ['Runtime Callable Wrapper', /\bRuntime Callable Wrapper\b|\bRCWs?\b/, 'The .NET object that stands in for a COM object. It holds a reference to the COM object until it is released or collected.'],
+    ['late binding', /\blate binding\b|\blate-bound\b/i, 'Calling a member by name while the program runs, without the compiler checking that it exists. Mistakes only show up when that line runs.'],
+    ['STA', /\bSTA\b/, 'Single-threaded apartment: a COM model where an object lives on the thread that created it, and calls from other threads are passed to that thread. VB6 components use it.'],
+    ['ProgId', /\bProgId\b/i, 'The readable name a COM class is registered under, such as Lending.RiskGrader, used by CreateObject and Server.CreateObject.'],
+    ['boxing', /\b(?:un)?box(?:ing|ed)\b/i, 'Wrapping a value type, such as an int or decimal, in a new heap object so it can be stored as object. Unboxing is the cast that copies the value back out.'],
+    ['reflection', /\breflection\b/i, 'Reading type information while the app runs, such as finding a property by its name and reading its value, instead of naming the member in code.'],
+    ['covariance', /\bcovarian(?:ce|t)\b/i, 'Using a generic type with a more specific type argument where a less specific one is expected, such as IEnumerable<HomeLoan> as IEnumerable<Loan>. Marked with out.'],
+    ['contravariance', /\bcontravarian(?:ce|t)\b/i, 'The opposite of covariance: a generic type that only takes T in, such as Action<Loan>, can be used where Action<HomeLoan> is expected. Marked with in.'],
+    ['immutable', /\bimmutable\b/i, 'Cannot be changed after it is created. Methods that seem to change it return a new object instead.'],
+    ['code point', /\bcode points?\b/i, 'One numbered character in the Unicode standard, such as U+00E9 for é. Some letters you see on screen are made of two or more code points.'],
+    ['BOM', /\bBOM\b|\bbyte order mark\b/i, 'Byte order mark: a few invisible bytes at the start of a text file that say which encoding it uses. For UTF-8 they are EF BB BF.'],
+    ['mojibake', /\bmojibake\b/i, 'Garbled text, such as JosÃ© for José, caused by reading bytes with a different encoding from the one they were written in.'],
+    ['buffer', /\bbuffers?\b/i, 'A block of memory that holds data on its way in or out, so it can be read or written in chunks instead of a byte at a time.'],
+    ['flush', /\bflush(?:es|ed|ing)?\b/i, 'Write out whatever is waiting in a buffer, so it actually reaches the file or the network.'],
+    ['path traversal', /\bpath traversal\b/i, 'An attack that puts ..\\ or a full path in a file name to reach files outside the folder the app meant to use.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));
