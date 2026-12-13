@@ -36,6 +36,7 @@
     <li><a href="#linq">LINQ &amp; collections</a></li>
     <li><a href="#async">Async</a></li>
     <li><a href="#plumbing">App plumbing</a></li>
+    <li><a href="#validation">Validation &amp; mapping</a></li>
     <li><a href="#money">Money &amp; dates</a></li>
     <li><a href="#strings">Strings &amp; text</a></li>
     <li><a href="#sqlsafety">SQL safety</a></li>
@@ -58,6 +59,7 @@
     <li><a href="#exceptions">Exceptions</a></li>
     <li><a href="#memory">Memory &amp; GC</a></li>
     <li><a href="#testing">Testing</a></li>
+    <li><a href="#messaging">Messaging &amp; the outbox</a></li>
   </ul>
   <h4>Web APIs</h4>
   <ul>
@@ -67,6 +69,7 @@
     <li><a href="#observability">Observability</a></li>
     <li><a href="#security">Security &amp; auth</a></li>
     <li><a href="#apidesign">API design</a></li>
+    <li><a href="#jobs">Background jobs</a></li>
   </ul>
   <h4>Your stack</h4>
   <ul>
@@ -81,6 +84,7 @@
   <ul>
     <li><a href="#cli">CLI &amp; diagnostics</a></li>
     <li><a href="#debug">Debugging</a></li>
+    <li><a href="#analyzers">Analyzers &amp; code quality</a></li>
   </ul>
 </nav>
 
@@ -641,6 +645,181 @@ clock.Advance(TimeSpan.FromDays(31));</code></pre>
     <p class="why"><b>Why</b>Logs get searched, not read. A named field lets you filter on "LoanId = 1042" exactly, instead of text-searching messages and hoping the wording matches.</p>
 <pre><code class="cs">log.LogInformation($"Loan {id} saved");          // flat text, always formatted
 log.LogInformation("Loan {LoanId} saved", id);   // LoanId is a field</code></pre>
+  </article>
+</section>
+
+<!-- ============ VALIDATION ============ -->
+<section class="sec" id="validation">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Validation &amp; mapping</h2>
+    <p>Where you check input, and how you copy it between types, decides whether a bad loan amount is stopped at the door or saved to the database. These tips cover checking once, reporting every mistake together, and mapping code the compiler can check.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Validate once at the edge, then trust your types</h3>
+    <p>Check a request in one place: where it enters the system, as the request DTO. Then turn each checked value into a type that can only hold a valid value. <code>LoanAmount</code> below is a value object: its constructor is private, and the only way to get one is through <code>TryCreate</code>, which applies the rule. Services, calculators and repositories take a <code>LoanAmount</code> and never check it again. This is often summed up as parse, don't validate: turn a raw number or string into a typed value once, and keep the type. The <a href="#language">language chapter</a> covers the missing-value half with <code>required</code> and nullable reference types.</p>
+    <p class="why"><b>Why</b>When every layer re-checks the same field, the copies drift apart. The API allows $5m, the service $2m and the stored procedure $3m, and nobody can say which rule is real. When the rule lives in the type, a method that takes a <code>LoanAmount</code> can't be handed a bad amount, because there is no way to make one.</p>
+<pre><code class="cs">public sealed record LoanAmount
+{
+    public const decimal Min = 10_000m;
+    public const decimal Max = 5_000_000m;
+
+    public decimal Value { get; }
+
+    private LoanAmount(decimal value) => Value = value;
+
+    public static bool TryCreate(decimal value, [NotNullWhen(true)] out LoanAmount? amount)
+    {
+        amount = value &gt;= Min &amp;&amp; value &lt;= Max &amp;&amp; value == decimal.Round(value, 2)
+            ? new LoanAmount(value)
+            : null;
+        return amount is not null;
+    }
+}
+
+// the edge: the endpoint checks the request once
+if (!LoanAmount.TryCreate(req.Amount, out var amount))
+    return TypedResults.ValidationProblem(new Dictionary&lt;string, string[]&gt;
+    {
+        ["amount"] = ["Amount must be $10,000 to $5,000,000, in whole cents."]
+    });
+
+await loans.CreateAsync(req.ApplicantId, amount, ct);
+
+// inside: the type is the proof, so there is nothing to re-check
+public interface ILoanService
+{
+    Task CreateAsync(int applicantId, LoanAmount amount, CancellationToken ct);
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>DataAnnotations for single fields, FluentValidation for rules that connect them</h3>
+    <p>DataAnnotations attributes such as <code>[Required]</code>, <code>[Range]</code> and <code>[EmailAddress]</code> sit on the DTO and check one field each. <code>[ApiController]</code> controllers run them for you, and so do minimal APIs from .NET 10 with <code>AddValidation()</code> (see <a href="#apidesign">API design</a>). A cross-field rule, such as a settlement date that must be after the approval date, needs <code>IValidatableObject</code> or a separate validator. FluentValidation keeps every rule for a type in one class, with cross-field comparisons, conditions, rule sets and async rules.</p>
+    <p class="why"><b>Why</b>Attributes are short and free to run, but a rule that needs two fields or the database doesn't fit in one. <code>IValidatableObject.Validate</code> also runs only after every attribute on the object has passed, so its error appears on a later submit than the others. A validator class puts the whole rule book for a request in one file you can read and unit test.</p>
+    <ul>
+      <li>Keep async rules, such as a broker reference that must be unique, few and last, and call <code>ValidateAsync</code>. FluentValidation throws if you call <code>Validate</code> on a validator that has async rules. <span class="wy"><b>Why</b>Each async rule is usually a database call on every request. With <code>Cascade(CascadeMode.Stop)</code> the lookup runs only when the cheap checks on that field have passed, so a blank field never costs a query.</span></li>
+      <li>Use a rule set for rules that apply only at one stage, such as final submission. <span class="wy"><b>Why</b>A saved draft with no settlement date yet is normal. The same rules on every save would block brokers from saving half-finished work.</span></li>
+      <li>Call the validator yourself in the endpoint. The FluentValidation docs no longer recommend the automatic MVC integration for new projects. <span class="wy"><b>Why</b>The automatic MVC pipeline can't run async rules, and an explicit call shows a reader exactly where validation happens.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class LoanApplicationValidator : AbstractValidator&lt;LoanApplicationRequest&gt;
+{
+    public LoanApplicationValidator(IBrokerReferences brokerRefs)
+    {
+        RuleFor(x =&gt; x.Amount).InclusiveBetween(10_000m, 5_000_000m);
+        RuleFor(x =&gt; x.TermMonths).InclusiveBetween(12, 360);
+        RuleFor(x =&gt; x.Email).NotEmpty().EmailAddress();
+
+        RuleFor(x =&gt; x.BrokerReference)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty()
+            .MustAsync(async (r, ct) =&gt; !await brokerRefs.ExistsAsync(r, ct))
+            .WithMessage("This broker reference is already in use.");
+
+        RuleSet("Submit", () =&gt;
+        {
+            RuleFor(x =&gt; x.SettlementDate)
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .GreaterThan(x =&gt; x.ApprovalDate)
+                .WithMessage("Settlement date must be after the approval date.");
+        });
+    }
+}
+
+app.MapPost("/api/applications/submit", async Task&lt;Results&lt;Created&lt;ApplicationDto&gt;, ValidationProblem&gt;&gt; (
+    LoanApplicationRequest req, IValidator&lt;LoanApplicationRequest&gt; validator,
+    ApplicationService svc, CancellationToken ct) =&gt;
+{
+    var result = await validator.ValidateAsync(req,
+        o =&gt; o.IncludeRuleSets("Submit").IncludeRulesNotInRuleSet(), ct);
+    if (!result.IsValid) return TypedResults.ValidationProblem(result.ToDictionary());
+
+    ApplicationDto created = await svc.SubmitAsync(req, ct);
+    return TypedResults.Created($"/api/applications/{created.Id}", created);
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Return every error in one response</h3>
+    <p>Run all the rules and send every failure back together, keyed by field, in the <code>ValidationProblemDetails</code> shape. FluentValidation does this by default. With DataAnnotations, pass <code>validateAllProperties: true</code> to <code>Validator.TryValidateObject</code>, or it checks only <code>[Required]</code>. Failing fast inside one field is fine: there is no point asking whether a date is after approval when it isn't a date at all.</p>
+    <p class="why"><b>Why</b>Every error the server keeps back costs the user another submit, wait and fix. Four mistakes reported one at a time take five round trips, and by the third the user thinks the form is broken. Reported together, they take two.</p>
+    <figure class="viz" id="v-vl-rules">
+      <div class="viz-bar"><span class="viz-label">Live model · loan application, approved 2026-03-03</span>
+        <div class="seg" role="group" aria-label="How the server reports errors"><button type="button" data-m="first" aria-pressed="true">Stop at first error</button><button type="button" data-m="all" aria-pressed="false">Collect all errors</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="presets" id="vl-pre"><button type="button" data-p="several">Several mistakes</button><button type="button" data-p="blank">Blank form</button><button type="button" data-p="early">Settles before approval</button><button type="button" data-p="email">Email typo only</button><button type="button" data-p="ok">All valid</button></div>
+        <div class="vl-form">
+          <div class="vl-row"><label for="vl-amount">Loan amount</label><input id="vl-amount" class="field" data-k="amount" value="45O000" autocomplete="off" spellcheck="false"><div class="vl-msg" id="vl-m-amount"></div></div>
+          <div class="vl-row"><label for="vl-termMonths">Term (months)</label><input id="vl-termMonths" class="field" data-k="termMonths" value="400" inputmode="numeric" autocomplete="off"><div class="vl-msg" id="vl-m-termMonths"></div></div>
+          <div class="vl-row"><span class="vl-lab">Approval date</span><span class="vl-ro">2026-03-03 (from the credit decision)</span></div>
+          <div class="vl-row"><label for="vl-settlementDate">Settlement date</label><input id="vl-settlementDate" class="field" data-k="settlementDate" value="2026-02-28" placeholder="YYYY-MM-DD" autocomplete="off" spellcheck="false"><div class="vl-msg" id="vl-m-settlementDate"></div></div>
+          <div class="vl-row"><label for="vl-email">Email</label><input id="vl-email" class="field" data-k="email" value="jo.citizen@example" autocomplete="off" spellcheck="false"><div class="vl-msg" id="vl-m-email"></div></div>
+        </div>
+        <div class="row-ctl">
+          <button class="btn" type="button" id="vl-play">Submit and fix</button>
+          <span class="stat">Errors in the form<b id="vl-errs">4</b></span>
+          <span class="stat">Round trips to succeed<b id="vl-trips">5</b></span>
+          <span class="pill" id="vl-res"></span>
+        </div>
+        <div class="log" id="vl-log" aria-live="polite"></div>
+      </div>
+      <p class="cap">Illustrative rules. Messages under each field show what the user sees after the first submit. Within one field the server stops at the first failed rule, which is the harmless kind of failing fast. Edit any field, or pick a preset, and compare the two modes.</p>
+    </figure>
+<pre><code class="cs">// first error only: the user finds the next mistake on the next submit
+// Problem(field, message) is a local helper that returns a one-field ValidationProblem
+if (req.Amount &lt; 10_000m) return Problem("amount", "Amount must be at least $10,000.");
+if (req.TermMonths &gt; 360) return Problem("termMonths", "Term must be 360 months or less.");
+
+// all errors: collect, then return once
+var errors = new Dictionary&lt;string, string[]&gt;();
+if (req.Amount &lt; 10_000m || req.Amount &gt; 5_000_000m)
+    errors["amount"] = ["Amount must be $10,000 to $5,000,000."];
+if (req.TermMonths &lt; 12 || req.TermMonths &gt; 360)
+    errors["termMonths"] = ["Term must be 12 to 360 months."];
+if (errors.Count &gt; 0) return TypedResults.ValidationProblem(errors);
+
+// DataAnnotations by hand: without the last argument only [Required] is checked
+var results = new List&lt;ValidationResult&gt;();
+bool ok = Validator.TryValidateObject(req, new ValidationContext(req), results, validateAllProperties: true);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Client-side checks are for speed; the server still decides</h3>
+    <p>Checks in the browser give instant feedback, so keep them. But anyone can skip them: switch off JavaScript, edit the page in the browser's developer tools, or post to the API from a script. Broker integrations never see your form at all. Run every rule on the server too. In Web Forms, validator controls run again on the server during the postback, but the click handler still has to check <code>Page.IsValid</code> before it saves.</p>
+    <p class="why"><b>Why</b>A rule that exists only in JavaScript is a suggestion. The first time someone posts straight to the API, a $50m loan or a blank surname reaches the stored procedure and gets saved. In Web Forms, a handler that skips <code>Page.IsValid</code> saves the bad data even though the validators failed.</p>
+<pre><code class="vb">Protected Sub btnSubmit_Click(sender As Object, e As EventArgs) Handles btnSubmit.Click
+    If Not Page.IsValid Then Return     ' validators re-ran on the server; respect the result
+    SaveApplication()
+End Sub</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Mapping: write it by hand or generate it at compile time</h3>
+    <p>Mapping copies values between an entity and a DTO. Hand-written mapping is plain code: Find All References finds it, and renaming a property breaks the build at every place that uses it. Convention mappers such as AutoMapper and Mapster match properties by name at runtime, so a renamed property simply stops being copied. If you use one, call <code>AssertConfigurationIsValid()</code> in a unit test, which fails when a destination property has no source. A source-generated mapper such as Mapperly writes ordinary mapping code during the build and gives a build warning or error for a target property it can't fill.</p>
+    <p class="why"><b>Why</b>A missed mapping throws no exception. The DTO field is just left at its default, so a loan amount shows as $0 or an applicant's name is blank on a document sent to a customer. Hand-written or generated code turns that into a compile error or warning before anyone runs the app.</p>
+<pre><code class="cs">public sealed record LoanSummaryDto(int Id, string Reference, decimal Amount);
+
+// hand-written: searchable, and a rename is a compile error
+public static class LoanMappings
+{
+    public static LoanSummaryDto ToSummary(this Loan loan) =&gt;
+        new(loan.Id, loan.Reference, loan.Amount);
+}
+
+// or Mapperly: the method body is generated at build time
+[Mapper]
+public static partial class LoanMapper
+{
+    public static partial LoanSummaryDto ToSummaryDto(Loan loan);
+}
+
+// or AutoMapper: make a missing map fail a test, not a customer document
+[Fact]
+public void Mapping_configuration_is_valid() =&gt;
+    _mapper.ConfigurationProvider.AssertConfigurationIsValid();</code></pre>
   </article>
 </section>
 
@@ -2293,6 +2472,170 @@ Assert.True(service.IsExpired(offer));</code></pre>
   </article>
 </section>
 
+<!-- ============ MESSAGING ============ -->
+<section class="sec" id="messaging">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Messaging &amp; the outbox</h2>
+    <p>A message broker such as Azure Service Bus or RabbitMQ lets one part of the system hand work to another without waiting for it. The hard part is keeping the database and the messages in step when something crashes halfway.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Queues decouple the sender from the work</h3>
+    <p>The sender puts a message on a queue and carries on. A consumer, often in another service, takes messages off and processes them at its own pace. The broker is a separate server that stores messages until they are processed, unlike an in-process <a href="#channels">channel</a>, which lives and dies with your app. Approving a loan can publish <code>LoanApproved</code>, and the document service picks it up when it is ready.</p>
+    <p class="why"><b>Why</b>If the document service is down for ten minutes, approvals still succeed and the messages wait in the queue until it comes back. A burst of 400 settlement updates at 9 am is worked through at the consumer's speed, instead of 400 calls hitting it at once and timing out.</p>
+    <ul>
+      <li>Send ids and the facts the consumer needs, not whole records or documents.<span class="wy"><b>Why</b>Brokers limit message size: the Service Bus Standard tier allows 256 KB. A copy of a whole record is also stale by the time it is read, so the consumer should load anything that can change from the source.</span></li>
+      <li>Treat the message as a contract: add fields, don't rename or remove them, and put a version in the type name (see <a href="#apidesign">API design</a>).<span class="wy"><b>Why</b>The sender and the consumer are deployed at different times. Messages already in the queue were written by the old version and are read by the new one, so a renamed field arrives empty.</span></li>
+    </ul>
+<pre><code class="cs">// v1 contract: ids and the facts the consumer needs, not the whole loan
+public sealed record LoanApprovedV1(Guid MessageId, int LoanId, decimal ApprovedAmount, DateTimeOffset ApprovedAt);
+
+var evt = new LoanApprovedV1(Guid.NewGuid(), loan.Id, loan.Amount, clock.GetUtcNow());
+var message = new ServiceBusMessage(BinaryData.FromObjectAsJson(evt))
+{
+    MessageId = evt.MessageId.ToString(),     // the consumer dedupes on this
+    Subject = "LoanApproved.v1",
+    ContentType = "application/json"
+};
+await sender.SendMessageAsync(message, ct);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>At-least-once delivery: expect duplicates and any order</h3>
+    <p>Brokers usually deliver at least once. In Service Bus peek-lock mode the consumer receives a message, processes it and then completes it. If the consumer crashes, throws, or takes longer than the lock, the message is delivered again, even if the work was already done. Make every consumer safe to run twice: record each message id in an inbox table, in the same transaction as the work, and skip ids you have already seen. This is the consumer's half of idempotency, the same idea as the <a href="#apidesign">idempotency keys</a> an API keeps.</p>
+    <p class="why"><b>Why</b>Duplicates are normal. They happen on every crash, deploy or slow handler that loses its lock. Without a dedupe check, the mortgage broker gets two copies of the loan documents, or a settlement is booked twice.</p>
+    <ul>
+      <li>Put the inbox insert and the work in one database transaction.<span class="wy"><b>Why</b>If they commit separately, a crash between them either marks a message as done when the work never happened, or does the work without marking it, so it runs again.</span></li>
+      <li>For calls outside the database, such as emailing a mortgage broker, pass the message id on as an idempotency key, or record that the call was made.<span class="wy"><b>Why</b>A database rollback can't recall an email. Only the receiving system, or your own record, can tell that it already went out.</span></li>
+      <li>Don't rely on order. Check the current state before acting, and use Service Bus sessions, with the loan id as the session id, when one loan's messages must be handled in sequence.<span class="wy"><b>Why</b>Several consumers run in parallel, and while one retries a message, the others carry on with newer ones. ValuationCompleted can arrive before ValuationOrdered, and a handler that assumes otherwise fails or overwrites newer data.</span></li>
+    </ul>
+<pre><code class="cs">// AutoCompleteMessages is true by default: returning normally completes the message,
+// and an exception abandons it so it is delivered again
+processor.ProcessMessageAsync += async args =&gt;
+{
+    var msg = args.Message;
+    await using var conn = new SqlConnection(connStr);
+    await conn.OpenAsync(args.CancellationToken);
+    await using var tx = await conn.BeginTransactionAsync(args.CancellationToken);
+    try
+    {
+        await conn.ExecuteAsync("INSERT dbo.Inbox (MessageId) VALUES (@Id)", new { Id = msg.MessageId }, tx);
+    }
+    catch (SqlException ex) when (ex.Number is 2627 or 2601)   // duplicate key: processed before
+    {
+        return;                                        // completed without doing the work again
+    }
+    await GenerateLoanDocumentsAsync(msg, conn, tx, args.CancellationToken);
+    await tx.CommitAsync(args.CancellationToken);
+};</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>The dual-write problem</h3>
+    <p>Saving a loan to SQL Server and publishing <code>LoanApproved</code> to the broker are writes to two different systems, and they can't share an ordinary database transaction. Whichever order you choose, a crash between the two leaves them disagreeing. Save first and crash, and the message is never sent. Publish first and crash before the commit, and the message announces a change that was rolled back.</p>
+    <p class="why"><b>Why</b>Both failures are silent. An approved loan whose documents are never generated just sits there until someone chases it. A document pack sent for a loan that is still Pending goes to the mortgage broker and has to be withdrawn. A crash only needs to land in a gap of a few milliseconds, and a busy system with regular deploys will hit that gap eventually.</p>
+    <figure class="viz" id="v-mq-outbox">
+      <div class="viz-bar"><span class="viz-label">Live model · approve loan 1042, then crash</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="How the message is sent"><button type="button" data-m="save" aria-pressed="true">Two writes: save first</button><button type="button" data-m="pub" aria-pressed="false">Two writes: publish first</button><button type="button" data-m="outbox" aria-pressed="false">Outbox</button></div>
+          <button class="btn" type="button" id="mq-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="mq-sys">
+          <div class="mq-box" id="mq-db"><span>SQL Server</span><b>Loan 1042: <em id="mq-loan">Approved</em></b><small>Outbox: <em id="mq-out">not used</em></small></div>
+          <div class="mq-box" id="mq-bus"><span>Queue</span><b id="mq-q">empty</b><small>Published: <em id="mq-pubn">0</em></small></div>
+          <div class="mq-box" id="mq-con"><span>Document service</span><b id="mq-docs">no documents</b><small>Inbox: <em id="mq-inbox">not used</em></small></div>
+        </div>
+        <ol class="mq-steps" id="mq-steps"></ol>
+        <div class="row-ctl" aria-live="polite"><span class="pill bad" id="mq-verdict">Row saved, message lost</span></div>
+      </div>
+      <p class="cap">Illustrative. The crash stands for a deploy, an app pool recycle or an out-of-memory error. In the outbox run, the relay also fails to mark its row as sent, so the same message is published twice and the consumer's inbox drops the copy.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>The transactional outbox</h3>
+    <p>Don't publish from the request. Insert the message into an <code>Outbox</code> table in the same transaction as the business change, so both commit or neither does. A separate relay, usually a background job (see <a href="#jobs">Background jobs</a>), reads unsent rows, publishes them and marks them as sent. Libraries such as MassTransit and NServiceBus include an outbox, so check yours before building one.</p>
+    <p class="why"><b>Why</b>The database transaction now covers both the change and the promise to announce it. A crash before the commit loses both, which is consistent. A crash after it leaves the message waiting in the table, and the relay sends it when the app comes back.</p>
+    <ul>
+      <li>Expect the relay to publish some messages twice, and dedupe in the consumer.<span class="wy"><b>Why</b>If the relay publishes and then fails before marking the row as sent, the next pass sends it again. The outbox guarantees at least once, never exactly once.</span></li>
+      <li>Use the outbox row's id as the broker's <code>MessageId</code>.<span class="wy"><b>Why</b>Both copies then carry the same id, so the consumer's inbox recognises the second one. A new id per send would make every copy look new.</span></li>
+      <li>Delete or archive sent rows on a schedule.<span class="wy"><b>Why</b>The table grows with every change, and the relay's query for unsent rows slows down as it does.</span></li>
+    </ul>
+<pre><code class="sql">CREATE TABLE dbo.Outbox (
+    MessageId  uniqueidentifier NOT NULL CONSTRAINT PK_Outbox PRIMARY KEY,
+    Type       varchar(100)     NOT NULL,
+    Payload    nvarchar(max)    NOT NULL,
+    CreatedUtc datetime2(3)     NOT NULL CONSTRAINT DF_Outbox_CreatedUtc DEFAULT SYSUTCDATETIME(),
+    SentUtc    datetime2(3)     NULL
+);
+
+-- inside dbo.usp_ApproveLoan
+SET XACT_ABORT ON;
+BEGIN TRAN;
+    UPDATE dbo.Loans SET Status = 'Approved' WHERE Id = @LoanId;
+    INSERT dbo.Outbox (MessageId, Type, Payload)
+    VALUES (NEWID(), 'LoanApproved.v1', CONCAT(N'{"loanId":', @LoanId, N'}'));
+COMMIT;</code></pre>
+<pre><code class="cs">public sealed class OutboxRelay(IServiceScopeFactory scopes, ServiceBusSender sender,
+    ILogger&lt;OutboxRelay&gt; log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var outbox = scope.ServiceProvider.GetRequiredService&lt;IOutboxStore&gt;();
+                foreach (var row in await outbox.GetUnsentAsync(50, stoppingToken))   // oldest first
+                {
+                    await sender.SendMessageAsync(new ServiceBusMessage(row.Payload)
+                    {
+                        MessageId = row.MessageId.ToString(),
+                        Subject = row.Type
+                    }, stoppingToken);
+                    await outbox.MarkSentAsync(row.MessageId, stoppingToken);   // if this fails, the row is sent again
+                }
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                log.LogError(ex, "Outbox relay pass failed");
+            }
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Poison messages and the dead-letter queue</h3>
+    <p>A poison message is one that fails every time, such as a valuation response with malformed XML. Each failure returns it to the queue, so it is delivered again and again. Service Bus counts the deliveries, and when the count passes the queue's maximum delivery count, 10 by default, it moves the message to the queue's dead-letter queue. RabbitMQ uses a dead-letter exchange that you configure on the queue. A quorum queue also has a delivery limit, but a classic queue redelivers a failing message forever unless your code rejects it without requeueing. When your code can tell that a message will never succeed, dead-letter it straight away.</p>
+    <p class="why"><b>Why</b>Without a limit, one bad message is retried forever. It wastes processing time, fills the logs with the same error, and can hold up the messages behind it. In the dead-letter queue it is parked with a reason, the rest keep flowing, and someone can fix the data and resubmit it.</p>
+    <ul>
+      <li>Alert when the dead-letter queue is not empty.<span class="wy"><b>Why</b>Service Bus never cleans up the dead-letter queue, and messages there don't expire. Each one is a piece of work, such as a settlement update, that has not happened, and nothing else will tell you about it.</span></li>
+      <li>Give the reason and the error when you dead-letter a message.<span class="wy"><b>Why</b>Whoever looks at it later needs to know what went wrong without reproducing it. A message with no reason forces them to guess.</span></li>
+      <li>Retry on the transient errors only.<span class="wy"><b>Why</b>A timeout calling a provider may work next time, so let the message be delivered again. A validation error will fail the same way on every one of the ten attempts.</span></li>
+    </ul>
+<pre><code class="cs">processor.ProcessMessageAsync += async args =&gt;
+{
+    ValuationResponse response;
+    try
+    {
+        response = ValuationResponse.Parse(args.Message.Body.ToString());
+    }
+    catch (Exception ex) when (ex is FormatException or XmlException)   // malformed payload: every retry would fail the same way
+    {
+        await args.DeadLetterMessageAsync(args.Message, "MalformedPayload", ex.Message, args.CancellationToken);
+        return;
+    }
+    await ApplyValuationAsync(response, args.CancellationToken);   // a timeout here throws: delivered again
+};</code></pre>
+  </article>
+</section>
+
 <!-- ============ MIDDLEWARE ============ -->
 <section class="sec" id="middleware">
   <div class="sec-head">
@@ -3140,6 +3483,190 @@ app.MapPut("/api/v1/loans/{id:int}", async Task&lt;Results&lt;NoContent, NotFoun
   </article>
 </section>
 
+<!-- ============ JOBS ============ -->
+<section class="sec" id="jobs">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Background jobs</h2>
+    <p>Polling a settlement provider, sending valuation requests, emailing brokers and generating documents all run in the background, with nobody watching. This chapter covers how those jobs stop cleanly, survive errors and restarts, and avoid running twice.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>ExecuteAsync</code>: honour the stopping token</h3>
+    <p>A hosted service that derives from <code>BackgroundService</code> does its work in <code>ExecuteAsync(CancellationToken stoppingToken)</code>. When the app is told to stop, the host cancels that token and then waits up to <code>HostOptions.ShutdownTimeout</code> for the method to finish: 30 seconds by default, or 5 seconds in .NET 5 and earlier. Pass the token to every call that can wait, and check it before you start the next item. The Worker Service setup itself is in <a href="#migration">.NET Framework → modern .NET</a>.</p>
+    <p class="why"><b>Why</b>Deploys, Windows service restarts and server patching all stop the app. Code that ignores the token carries on until the timeout runs out, and then the process ends in the middle of a job. A document is left half-written, or an email has gone out but the row that says so was never updated, so it is sent again after the restart. Code that honours the token stops at a clean point between jobs.</p>
+    <ul>
+      <li>Stop taking new work as soon as the token is cancelled, and let the current item finish if it is short.<span class="wy"><b>Why</b>Finishing a two-second job is cleaner than abandoning it. Starting a fresh one that the timeout will cut off halfway is the worst of both.</span></li>
+      <li>Raise <code>ShutdownTimeout</code> if one item can take longer than the default.<span class="wy"><b>Why</b>When the timeout runs out, services that are still running are stopped anyway, even in the middle of their work.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class DocumentWorker(IDocumentQueue queue, IDocumentGenerator docs) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)            // no new job once a stop is requested
+        {
+            var job = await queue.NextAsync(stoppingToken);       // waits for a job; a stop ends the wait at once
+            await docs.GenerateAsync(job, stoppingToken);         // the token reaches the SQL and HTTP calls too
+        }
+    }
+}
+
+// Program.cs: how long the host waits for ExecuteAsync after a stop
+builder.Services.Configure&lt;HostOptions&gt;(o =&gt; o.ShutdownTimeout = TimeSpan.FromSeconds(45));</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>An unhandled exception stops the whole host <span class="ver">.NET 6</span></h3>
+    <p>From .NET 6, an exception that escapes <code>ExecuteAsync</code> is logged and the host stops. That is the default, <code>BackgroundServiceExceptionBehavior.StopHost</code>. Before .NET 6 the exception was lost: the service quietly stopped working and the app kept running. Catch exceptions around each item inside the loop, log them with the item's id, and move on to the next one.</p>
+    <p class="why"><b>Why</b>In a web app, background services share the host with the website. One malformed settlement response that escapes the loop stops the whole app, website included. Switching to <code>Ignore</code> keeps the app up but leaves this loop dead, so nothing is polled and nobody notices until a broker asks why a loan never settled.</p>
+    <ul>
+      <li>Put the <code>try</code> inside the loop, around one item.<span class="wy"><b>Why</b>One bad item is logged and skipped, and the next one still runs. A <code>try</code> around the whole loop ends the loop at the first error.</span></li>
+      <li>Let the cancellation through: add <code>when (!stoppingToken.IsCancellationRequested)</code> to the catch.<span class="wy"><b>Why</b>A plain <code>catch (Exception)</code> also catches the <code>OperationCanceledException</code> thrown during shutdown. It then logs a false error on every deploy and can carry on to the next item after the stop.</span></li>
+      <li>Before .NET 10, keep slow synchronous code out of the start of <code>ExecuteAsync</code>.<span class="wy"><b>Why</b>Until .NET 10, the code before the first <code>await</code> runs during startup and blocks the other services from starting. From .NET 10 the whole method runs in the background.</span></li>
+    </ul>
+<pre><code class="cs">protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+{
+    while (!stoppingToken.IsCancellationRequested)
+    {
+        var update = await updates.NextAsync(stoppingToken);
+        try
+        {
+            await ApplySettlementUpdateAsync(update, stoppingToken);
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            log.LogError(ex, "Settlement update {UpdateId} for loan {LoanId} failed", update.Id, update.LoanId);
+            await updates.MarkFailedAsync(update.Id, ex.Message, CancellationToken.None);
+        }
+    }
+}
+
+// the pre-.NET 6 behaviour: the host stays up, this loop stays dead
+// builder.Services.Configure&lt;HostOptions&gt;(o =&gt;
+//     o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Scoped services: one scope per unit of work</h3>
+    <p><code>AddHostedService</code> registers the service as a singleton, and no scope is created for it. A <code>DbContext</code> or any other scoped service taken in its constructor would live as long as the app (in Development the host refuses to start instead), which is the captive dependency from <a href="#plumbing">App plumbing</a>. Inject <code>IServiceScopeFactory</code> instead, and create a scope with <code>CreateAsyncScope</code> for each job or each pass of the loop.</p>
+    <p class="why"><b>Why</b>A <code>DbContext</code> kept for days keeps every entity it has loaded in its change tracker. Memory grows, and later queries hand back the tracked copies instead of the current values in the table. After one failed <code>SaveChanges</code>, the failed changes stay tracked and are tried again on every later save. A new scope gives each job a clean context, and disposing the scope frees it.</p>
+    <ul>
+      <li>Give every job its own scope when jobs run in parallel.<span class="wy"><b>Why</b>A <code>DbContext</code> is not thread-safe. Two jobs sharing one fail with an <code>InvalidOperationException</code> saying a second operation started before the previous one completed.</span></li>
+      <li>Use <code>await using</code> with <code>CreateAsyncScope</code>.<span class="wy"><b>Why</b>Services that only support async disposal throw when they are disposed through the plain <code>using</code> path.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class ValuationStatusWorker(IServiceScopeFactory scopes) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            await using (var scope = scopes.CreateAsyncScope())            // new scope, new DbContext
+            {
+                var db = scope.ServiceProvider.GetRequiredService&lt;LoansDbContext&gt;();
+                var provider = scope.ServiceProvider.GetRequiredService&lt;IValuationClient&gt;();
+                await CheckPendingValuationsAsync(db, provider, stoppingToken);
+            }                                                              // disposed here, tracker and all
+            await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>PeriodicTimer</code> for work on a schedule <span class="ver">.NET 6</span></h3>
+    <p><code>PeriodicTimer</code> ticks at a fixed interval, and you <code>await</code> each tick with <code>WaitForNextTickAsync</code>. Only one wait can be pending at a time, and ticks that happen while your work is still running are merged into one. Runs never overlap, and they never pile up behind a slow one. From .NET 8 the constructor also takes a <code>TimeProvider</code>, so tests can move time forward with <code>FakeTimeProvider</code>.</p>
+    <p class="why"><b>Why</b><code>System.Threading.Timer</code> calls your callback on schedule whether or not the last call has finished. On a day the provider is slow, a poll every 60 seconds that takes 90 seconds runs twice at once, and both copies can pick up the same pending settlement and send it twice. A <code>Task.Delay(60s)</code> loop can't overlap, but it waits the full minute after each run, so a 20-second poll actually runs every 80 seconds.</p>
+    <ul>
+      <li>Run once straight away, then on each tick, with <code>do … while</code>.<span class="wy"><b>Why</b>The first tick comes one full interval after the timer is created. Without it, a restart delays the first poll by that long.</span></li>
+      <li>The timer only covers one process.<span class="wy"><b>Why</b>Two servers each run their own timer, so the same poll still runs twice. The last tip covers that.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class SettlementPoller(TimeProvider clock, ISettlementService settlements,
+    ILogger&lt;SettlementPoller&gt; log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), clock);
+        try
+        {
+            do
+            {
+                try
+                {
+                    await settlements.PollPendingAsync(stoppingToken);
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    log.LogError(ex, "Settlement poll failed");
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // normal shutdown
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Restarts lose in-memory work: persist jobs that matter</h3>
+    <p>A <code>Channel</code> (see <a href="#channels">Channels</a>) or a <code>ConcurrentQueue</code> lives in the process's memory. A deploy, an app pool recycle, a crash or a reboot empties it, and nothing records that those jobs existed. When losing a job matters, such as a valuation request or a settlement email, save it before you do it: in a jobs table that workers take rows from, or through a library with persistent storage such as Hangfire or Quartz.NET.</p>
+    <p class="why"><b>Why</b>A lost job fails silently. No error is logged for work that simply disappeared from memory, so nobody looks. A broker finds out days later that the valuation was never ordered.</p>
+    <figure class="viz" id="v-bj-crash">
+      <div class="viz-bar"><span class="viz-label">Live model · six jobs, the app restarts during job 4</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Where the jobs are kept"><button type="button" data-m="mem" aria-pressed="true">In-memory queue</button><button type="button" data-m="db" aria-pressed="false">Persisted jobs table</button></div>
+          <button class="btn" type="button" id="bj-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="bj-top"><span class="pill good" id="bj-app">App running</span><span class="bj-store" id="bj-store">Jobs kept in process memory</span></div>
+        <ol class="bj-jobs" id="bj-jobs"></ol>
+        <div class="row-ctl" aria-live="polite"><span class="stat">Done <b id="bj-done">3</b> of 6</span><span class="stat">Lost <b id="bj-lost">3</b></span><span class="stat">Ran twice <b id="bj-twice">0</b></span><span class="pill bad" id="bj-verdict">3 jobs lost, no error logged</span></div>
+        <div class="log bj-log" id="bj-log"></div>
+      </div>
+      <p class="cap">Illustrative. The restart stands for a deploy, a crash or an app pool recycle. In the jobs table, job 4 was marked Running when the app died, so its lease has to expire before another pass picks it up and runs it again.</p>
+    </figure>
+    <p>Persisting jobs brings two new facts to design for.</p>
+    <ul>
+      <li>A job that was running when the app stopped runs again. Make every job safe to run twice, for example by checking a sent flag or passing an idempotency key (see <a href="#apidesign">API design</a>).<span class="wy"><b>Why</b>Job 4 in the model may have sent its email just before the crash. Without a check, the broker gets the same approval email twice.</span></li>
+      <li>Give each taken job an expiry time, a lease, and cap the number of attempts.<span class="wy"><b>Why</b>A server that dies mid-job never hands its job back. Without an expiry the job stays Running forever. Without a cap, a job that always fails is retried forever. Make the lease longer than the slowest job, or another server takes it while it still runs.</span></li>
+      <li>Several servers run the same code. Take rows with one atomic <code>UPDATE</code> using <code>READPAST</code>, and run timed jobs through a single scheduler or behind a distributed lock such as <code>sp_getapplock</code>.<span class="wy"><b>Why</b>Two web servers means two timers and two workers. A C# <code>lock</code> only covers its own process (see <a href="#concurrency">Concurrency</a>), so without a database-level lock both servers take the same job.</span></li>
+    </ul>
+<pre><code class="sql">CREATE TABLE dbo.Jobs (
+    Id          bigint IDENTITY  NOT NULL CONSTRAINT PK_Jobs PRIMARY KEY,
+    JobType     varchar(50)      NOT NULL,          -- e.g. 'SendValuationRequest'
+    Payload     nvarchar(max)    NOT NULL,
+    Status      varchar(10)      NOT NULL CONSTRAINT DF_Jobs_Status DEFAULT 'Queued',   -- Queued, Running, Done, Failed
+    Attempts    int              NOT NULL CONSTRAINT DF_Jobs_Attempts DEFAULT 0,
+    LockedUntil datetime2(0)     NULL
+);
+
+-- claim the oldest job; READPAST skips rows another server has locked, so no two servers take the same one
+WITH nextJob AS (
+    SELECT TOP (1) *
+    FROM   dbo.Jobs WITH (ROWLOCK, UPDLOCK, READPAST)
+    WHERE  (Status = 'Queued' OR (Status = 'Running' AND LockedUntil &lt; SYSUTCDATETIME()))   -- lease expired
+      AND  Attempts &lt; 5          -- rows that hit 5 need a sweep that sets Failed and alerts
+    ORDER BY Id
+)
+UPDATE nextJob
+SET    Status = 'Running', Attempts = Attempts + 1,
+       LockedUntil = DATEADD(MINUTE, 5, SYSUTCDATETIME())
+OUTPUT inserted.Id, inserted.JobType, inserted.Payload, inserted.Attempts;
+
+-- one server at a time runs the nightly arrears job; the others get a negative result at once and skip it
+-- the lock only stops overlap: also record the run date so a timer that fires later skips it
+-- keep this connection open while the job runs, and call sp_releaseapplock in a finally;
+-- a pooled connection closed without it can keep the lock until the pool reuses it
+DECLARE @r int;
+EXEC @r = sp_getapplock @Resource = 'ArrearsNightly', @LockMode = 'Exclusive',
+                        @LockOwner = 'Session', @LockTimeout = 0;
+IF @r &lt; 0 RETURN;</code></pre>
+  </article>
+</section>
+
 <!-- ============ MIGRATION ============ -->
 <section class="sec" id="migration">
   <div class="sec-head">
@@ -3877,6 +4404,115 @@ public class Loan { }</code></pre>
   </article>
 </section>
 
+
+
+<!-- ============ ANALYZERS ============ -->
+<section class="sec" id="analyzers">
+  <div class="sec-head">
+    <span class="lvl tool">Toolbox</span>
+    <h2>Analyzers &amp; code quality</h2>
+    <p>Analyzers read your code while it compiles and flag mistakes the compiler allows, such as culture-dependent formatting or a lost cancellation token. Tuned on purpose, they catch these in the build instead of in code review or production.</p>
+  </div>
+
+  <article class="tip">
+    <h3>The SDK already runs analyzers: choose the level and mode <span class="ver">.NET 5 · modes .NET 6</span></h3>
+    <p>The .NET SDK includes the Roslyn code-quality analyzers, whose rule ids start with CA. They are on by default for projects that target .NET 5 or later. For SDK-style projects that target .NET Framework or .NET Standard, set <code>EnableNETAnalyzers</code> to true. Old-style project files, like most Web Forms projects, need the <code>Microsoft.CodeAnalysis.NetAnalyzers</code> NuGet package instead. <code>AnalysisMode</code> decides how many rules are on: <code>Default</code> makes only a small set into build warnings, and <code>Minimum</code>, <code>Recommended</code> and <code>All</code> each turn on more. <code>AnalysisLevel</code> locks which release's rules you get, and accepts a combined value such as <code>latest-recommended</code>, which the <a href="#build">build chapter</a> uses. Code-style rules (ids starting IDE) show in the editor but skip command-line builds unless <code>EnforceCodeStyleInBuild</code> is true.</p>
+    <p class="why"><b>Why</b>With the defaults, almost nothing warns, so a culture bug or a missing cancellation token passes the build in silence. Locking <code>AnalysisLevel</code> means a new SDK or target framework can't add a few hundred warnings on upgrade day; you raise the level when the team is ready.</p>
+<pre><code class="xml">&lt;!-- Directory.Build.props --&gt;
+&lt;PropertyGroup&gt;
+  &lt;AnalysisLevel&gt;10.0&lt;/AnalysisLevel&gt;                     &lt;!-- the .NET 10 rule set, even on a newer SDK --&gt;
+  &lt;AnalysisMode&gt;Recommended&lt;/AnalysisMode&gt;
+  &lt;EnforceCodeStyleInBuild&gt;true&lt;/EnforceCodeStyleInBuild&gt;
+&lt;/PropertyGroup&gt;
+
+&lt;!-- SDK-style project targeting .NET Framework or .NET Standard --&gt;
+&lt;PropertyGroup&gt;
+  &lt;EnableNETAnalyzers&gt;true&lt;/EnableNETAnalyzers&gt;
+&lt;/PropertyGroup&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Set each rule's severity in <code>.editorconfig</code></h3>
+    <p>Every rule has a severity: <code>error</code>, <code>warning</code>, <code>suggestion</code>, <code>silent</code> or <code>none</code>. Errors and warnings appear in the build output, and an error fails the build. A suggestion shows as grey dots under the code in Visual Studio and never fails anything. Set the severity per rule id in <code>.editorconfig</code>, or for a whole category at once. The list below shows good rules to raise in a lending API.</p>
+    <p class="why"><b>Why</b>Raising only the rules your team has agreed on keeps every warning meaningful. A list of 2,000 warnings gets ignored; a list of 12 gets fixed.</p>
+    <ul>
+      <li><code>CA1305</code> Specify IFormatProvider: <code>ToString</code>, <code>Parse</code> and <code>string.Format</code> called without a culture. <span class="wy"><b>Why</b>The server's region setting then decides whether an amount is written as 1234.50 or 1234,50 in an export file. See the <a href="#money">money chapter</a>.</span></li>
+      <li><code>CA1310</code> flags comparisons such as <code>string.Compare(a, b)</code> that use the current culture by default, and <code>CA1309</code> asks for <code>Ordinal</code> or <code>OrdinalIgnoreCase</code>. <span class="wy"><b>Why</b>Culture-based comparisons can sort and match codes differently on a server with other regional settings.</span></li>
+      <li><code>CA2016</code> Forward the <code>CancellationToken</code> to methods that take one. <span class="wy"><b>Why</b>When the user closes the page, the query and HTTP calls below carry on to the end, holding a connection for a response nobody will read.</span></li>
+      <li><code>CA1848</code> Use the <code>LoggerMessage</code> delegates. <span class="wy"><b>Why</b><code>LogInformation</code> and friends box value-type arguments into an array on every call, even when that log level is switched off, and parse the template each time.</span></li>
+      <li><code>CA2007</code> Consider <code>ConfigureAwait</code>, in shared libraries only. <span class="wy"><b>Why</b>ASP.NET Core has no synchronization context, so in an API app it changes nothing. A library that old Web Forms code also calls can deadlock without it when that code blocks on the task (see <a href="#async">async</a>).</span></li>
+    </ul>
+<pre><code>[*.{cs,vb}]
+dotnet_diagnostic.CA1305.severity = warning
+dotnet_diagnostic.CA1310.severity = warning
+dotnet_diagnostic.CA1849.severity = warning
+dotnet_diagnostic.CA2016.severity = warning
+dotnet_diagnostic.CA1848.severity = suggestion
+
+# a whole category at once
+dotnet_analyzer_diagnostic.category-Globalization.severity = warning
+
+# in the shared library folder's own .editorconfig only
+dotnet_diagnostic.CA2007.severity = warning</code></pre>
+    <figure class="viz" id="v-az-ladder">
+      <div class="viz-bar"><span class="viz-label">Live model · six lines in one async method</span>
+        <div class="seg" role="group" aria-label="Analyzer profile"><button type="button" data-m="def" aria-pressed="true">Default</button><button type="button" data-m="team" aria-pressed="false">Team ruleset</button><button type="button" data-m="wae" aria-pressed="false">Warnings as errors</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="az-lines" id="az-lines"></div>
+        <div class="row-ctl">
+          <span class="pill" id="az-build"></span>
+          <span class="stat">Errors<b id="az-err">0</b></span>
+          <span class="stat">Warnings<b id="az-warn">1</b></span>
+          <span class="stat">Editor suggestions<b id="az-sug">1</b></span>
+          <button class="btn ghost" type="button" id="az-reset">Undo all fixes</button>
+        </div>
+        <div class="sqlout" id="az-cfg"></div>
+      </div>
+      <p class="cap">Severities follow the Microsoft Learn rule pages for .NET 10. In Default mode only <code>CA2200</code> warns and <code>CA2016</code> is an editor suggestion. The third profile lists chosen ids in <code>WarningsAsErrors</code>, so the two culture rules stay warnings while old code is cleaned up. Press Fix on a line to see the build change.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Make chosen warnings errors, then grow the list</h3>
+    <p><code>TreatWarningsAsErrors</code> makes every warning fail the build. In a new repo that's the right default. In an old one it can turn hundreds of existing warnings into errors on day one. <code>WarningsAsErrors</code> takes a list of ids instead, for rules already raised to warning: the rules new code must never break, or ones the team has already cleaned up. Everything else stays a warning while it is fixed bit by bit, and each id joins the list once its count reaches zero. If you do use <code>TreatWarningsAsErrors</code>, setting <code>CodeAnalysisTreatWarningsAsErrors</code> to false keeps CA warnings as plain warnings.</p>
+    <p class="why"><b>Why</b>A build that suddenly fails on 600 old warnings usually ends with someone switching the setting off. A short list that already passes stops new problems today, and it only ever gets longer.</p>
+<pre><code class="xml">&lt;PropertyGroup&gt;
+  &lt;!-- new code must not break these; the rest stay warnings for now --&gt;
+  &lt;WarningsAsErrors&gt;$(WarningsAsErrors);CA2016;CA2200;CA1849;RS0030&lt;/WarningsAsErrors&gt;
+&lt;/PropertyGroup&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Ban APIs with <code>BannedSymbols.txt</code></h3>
+    <p>The <code>Microsoft.CodeAnalysis.BannedApiAnalyzers</code> package reports <code>RS0030</code> wherever code uses an API listed in <code>BannedSymbols.txt</code>. Add the file to the project as <code>AdditionalFiles</code>. Each line is a documentation ID, with <code>T:</code> for a type, <code>M:</code> for a method or <code>P:</code> for a property, then an optional message after a semicolon. Good candidates: <code>DateTime.Now</code>, which <code>TimeProvider</code> replaces (see <a href="#plumbing">plumbing</a>), <code>Task&lt;T&gt;.Result</code>, and the old <code>System.Data.SqlClient</code> types.</p>
+    <p class="why"><b>Why</b>A code review comment is forgotten by the next sprint. A banned API fails the same way on every build and every machine, and the message tells the developer what to use instead.</p>
+<pre><code class="xml">&lt;!-- Directory.Build.props --&gt;
+&lt;ItemGroup&gt;
+  &lt;PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" /&gt;   &lt;!-- version in Directory.Packages.props --&gt;
+  &lt;AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" /&gt;
+&lt;/ItemGroup&gt;</code></pre>
+<pre><code>// BannedSymbols.txt
+P:System.DateTime.Now;Use TimeProvider.GetUtcNow() so tests can set the clock
+P:System.DateTime.Today;Use TimeProvider
+P:System.Threading.Tasks.Task`1.Result;Await the task; .Result blocks a thread
+T:System.Data.SqlClient.SqlConnection;Use Microsoft.Data.SqlClient</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Fix in bulk, suppress narrowly, and say why</h3>
+    <p>Many rules come with a code fix: the light bulb in Visual Studio. <code>dotnet format analyzers</code> applies those fixes across a whole solution, one rule id at a time if you like. The <a href="#cli">CLI chapter</a> shows the check to run in CI. When a warning is wrong for one spot, silence it there only: <code>#pragma warning disable</code> with a matching <code>restore</code> around the lines, or <code>[SuppressMessage]</code> with a <code>Justification</code> on the member.</p>
+    <p class="why"><b>Why</b>A rule set to <code>none</code> for the whole repo to quiet one line stops catching the next real bug too. A suppression with a reason next to the code tells the reviewer it was a decision. A <code>disable</code> without a <code>restore</code> switches the rule off for the rest of the file without anyone noticing.</p>
+<pre><code>dotnet format analyzers --diagnostics CA2016 --severity warn</code></pre>
+<pre><code class="cs">#pragma warning disable CA1849 // the task finished above, so .Result can't block
+var loan = loadTask.Result;
+#pragma warning restore CA1849
+
+[SuppressMessage("Globalization", "CA1305:Specify IFormatProvider",
+    Justification = "Display only; the request culture is set to en-AU")]
+public string AmountLabel() =&gt; Amount.ToString("C");</code></pre>
+  </article>
+</section>
 
 </main>
 </div>

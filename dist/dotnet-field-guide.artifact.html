@@ -859,6 +859,79 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
 .io-chart .io-ghost{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 4;opacity:.6}
 .io-chart .io-bad-dot{fill:var(--bad)}
 .io-chart .io-good-dot{fill:var(--good)}
+
+/* ===== jobs chapters ===== */
+/* ---------- background jobs: restart during a queue (v-bj-crash) ---------- */
+.bj-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.bj-store{font:500 .8rem/1.3 var(--f-mono);color:var(--muted)}
+.bj-jobs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:560px){.bj-jobs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bj-job{min-width:0;display:grid;gap:6px;align-content:start;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);transition:background .2s,border-color .2s,opacity .25s}
+.bj-job .bj-h{display:flex;gap:8px;align-items:center;min-width:0}
+.bj-job .bj-t{font-size:.82rem;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
+.bj-job .bj-loan{font:500 .72rem/1.2 var(--f-mono);color:var(--muted)}
+.bj-job .pill{justify-self:start}
+.bj-job.bj-run{background:var(--amber-soft);border-color:var(--amber)}
+.bj-job.bj-ok{background:var(--good-soft);border-color:var(--good)}
+.bj-job.bj-two{background:var(--amber-soft);border-color:var(--amber)}
+.bj-job.bj-lost{border-style:dashed;border-color:var(--bad);background:var(--bad-soft)}
+.bj-job.bj-lost .bj-t{text-decoration:line-through;color:var(--muted)}
+.bj-stage-down .bj-jobs{opacity:.45}
+.bj-log{max-height:13em;overflow-y:auto}
+.bj-log .bj-bad{color:var(--bad);font-weight:600}
+.bj-log .bj-ok{color:var(--good)}
+
+/* ---------- messaging: dual write vs outbox (v-mq-outbox) ---------- */
+.mq-sys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:560px){.mq-sys{grid-template-columns:minmax(0,1fr)}}
+.mq-box{min-width:0;display:grid;gap:3px;align-content:start;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--surface);transition:background .2s,border-color .2s}
+.mq-box span{font:500 .7rem/1.3 var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.mq-box b{font:600 .9rem/1.35 var(--f-mono);color:var(--ink);overflow-wrap:anywhere}
+.mq-box small{font:500 .75rem/1.35 var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+.mq-box em{font-style:normal;color:var(--ink)}
+.mq-box.mq-hot{background:var(--amber-soft);border-color:var(--amber)}
+.mq-box.mq-ok{background:var(--good-soft);border-color:var(--good)}
+.mq-box.mq-bad{background:var(--bad-soft);border-color:var(--bad)}
+.mq-steps{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mq-step{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);transition:opacity .25s,background .2s,border-color .2s}
+.mq-body{min-width:0;display:grid;gap:4px}
+.mq-body code{display:block;min-width:0;overflow-x:auto;white-space:pre;font:12.5px/1.5 var(--f-mono);background:var(--code-bg);border-radius:6px;padding:4px 8px;color:var(--ink)}
+.mq-body p{margin:0;font-size:.85rem;line-height:1.45;color:var(--muted)}
+.mq-step.mq-s-bad .mq-body p{color:var(--bad)}
+.mq-step.mq-s-warn .mq-body p{color:var(--amber)}
+.mq-step.mq-s-good .mq-body p{color:var(--good)}
+.mq-step.mq-crash{border-color:var(--bad);border-style:dashed}
+.mq-step.mq-todo{opacity:.35}
+.mq-step.mq-now{border-color:var(--amber);background:var(--amber-soft)}
+.chip.mq-x{--c:var(--bad);--cs:var(--bad-soft)}
+
+/* ===== quality chapters ===== */
+/* validation round trips (validation) */
+.vl-form{display:grid;gap:10px}
+.vl-row{display:grid;grid-template-columns:minmax(8em,10em) minmax(0,1fr);gap:4px 12px;align-items:center;min-width:0}
+.vl-row label,.vl-lab{font:600 .85rem/1.3 var(--f-body);color:var(--ink)}
+.vl-row .field{width:100%;min-width:0}
+.vl-ro{font:500 .85rem/1.3 var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+.vl-msg{grid-column:2;font:500 .78rem/1.4 var(--f-mono);padding:4px 8px;border-radius:6px;background:var(--sunk);color:var(--muted);overflow-wrap:anywhere}
+.vl-msg.vl-bad{background:var(--bad-soft);color:var(--bad)}
+.vl-msg.vl-ok{background:var(--good-soft);color:var(--good)}
+.vl-msg.vl-wait{background:var(--amber-soft);color:var(--amber)}
+.log .vl-bad{color:var(--bad)}
+.log .vl-ok{color:var(--good);font-weight:600}
+@media (max-width:520px){.vl-row{grid-template-columns:minmax(0,1fr)}.vl-msg{grid-column:1}}
+
+/* analyzer severity ladder (analyzers) */
+.az-lines{display:grid;gap:8px}
+.az-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0;transition:background .2s,border-color .2s}
+.az-row.az-done{background:var(--good-soft);border-color:var(--good)}
+.az-code{flex:1 1 300px;min-width:0;overflow-x:auto;white-space:pre;font:12.5px/1.5 var(--f-mono);background:var(--code-bg);border-radius:6px;padding:5px 8px}
+.az-meta{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.az-id{font-size:.72rem}
+.az-what{font:500 .75rem/1.3 var(--f-body);color:var(--muted)}
+.pill.az-sug{background:var(--teal-soft);color:var(--teal)}
+.az-fix{font:600 .72rem/1 var(--f-mono);padding:6px 10px;border:1px solid var(--accent);border-radius:7px;background:transparent;color:var(--accent);cursor:pointer}
+.az-fix[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+#az-cfg{font-size:12px}
 </style>
 
 <div class="wrap">
@@ -886,6 +959,7 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
     <li><a href="#linq">LINQ &amp; collections</a></li>
     <li><a href="#async">Async</a></li>
     <li><a href="#plumbing">App plumbing</a></li>
+    <li><a href="#validation">Validation &amp; mapping</a></li>
     <li><a href="#money">Money &amp; dates</a></li>
     <li><a href="#strings">Strings &amp; text</a></li>
     <li><a href="#sqlsafety">SQL safety</a></li>
@@ -908,6 +982,7 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
     <li><a href="#exceptions">Exceptions</a></li>
     <li><a href="#memory">Memory &amp; GC</a></li>
     <li><a href="#testing">Testing</a></li>
+    <li><a href="#messaging">Messaging &amp; the outbox</a></li>
   </ul>
   <h4>Web APIs</h4>
   <ul>
@@ -917,6 +992,7 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
     <li><a href="#observability">Observability</a></li>
     <li><a href="#security">Security &amp; auth</a></li>
     <li><a href="#apidesign">API design</a></li>
+    <li><a href="#jobs">Background jobs</a></li>
   </ul>
   <h4>Your stack</h4>
   <ul>
@@ -931,6 +1007,7 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
   <ul>
     <li><a href="#cli">CLI &amp; diagnostics</a></li>
     <li><a href="#debug">Debugging</a></li>
+    <li><a href="#analyzers">Analyzers &amp; code quality</a></li>
   </ul>
 </nav>
 
@@ -1491,6 +1568,181 @@ clock.Advance(TimeSpan.FromDays(31));</code></pre>
     <p class="why"><b>Why</b>Logs get searched, not read. A named field lets you filter on "LoanId = 1042" exactly, instead of text-searching messages and hoping the wording matches.</p>
 <pre><code class="cs">log.LogInformation($"Loan {id} saved");          // flat text, always formatted
 log.LogInformation("Loan {LoanId} saved", id);   // LoanId is a field</code></pre>
+  </article>
+</section>
+
+<!-- ============ VALIDATION ============ -->
+<section class="sec" id="validation">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Validation &amp; mapping</h2>
+    <p>Where you check input, and how you copy it between types, decides whether a bad loan amount is stopped at the door or saved to the database. These tips cover checking once, reporting every mistake together, and mapping code the compiler can check.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Validate once at the edge, then trust your types</h3>
+    <p>Check a request in one place: where it enters the system, as the request DTO. Then turn each checked value into a type that can only hold a valid value. <code>LoanAmount</code> below is a value object: its constructor is private, and the only way to get one is through <code>TryCreate</code>, which applies the rule. Services, calculators and repositories take a <code>LoanAmount</code> and never check it again. This is often summed up as parse, don't validate: turn a raw number or string into a typed value once, and keep the type. The <a href="#language">language chapter</a> covers the missing-value half with <code>required</code> and nullable reference types.</p>
+    <p class="why"><b>Why</b>When every layer re-checks the same field, the copies drift apart. The API allows $5m, the service $2m and the stored procedure $3m, and nobody can say which rule is real. When the rule lives in the type, a method that takes a <code>LoanAmount</code> can't be handed a bad amount, because there is no way to make one.</p>
+<pre><code class="cs">public sealed record LoanAmount
+{
+    public const decimal Min = 10_000m;
+    public const decimal Max = 5_000_000m;
+
+    public decimal Value { get; }
+
+    private LoanAmount(decimal value) => Value = value;
+
+    public static bool TryCreate(decimal value, [NotNullWhen(true)] out LoanAmount? amount)
+    {
+        amount = value &gt;= Min &amp;&amp; value &lt;= Max &amp;&amp; value == decimal.Round(value, 2)
+            ? new LoanAmount(value)
+            : null;
+        return amount is not null;
+    }
+}
+
+// the edge: the endpoint checks the request once
+if (!LoanAmount.TryCreate(req.Amount, out var amount))
+    return TypedResults.ValidationProblem(new Dictionary&lt;string, string[]&gt;
+    {
+        ["amount"] = ["Amount must be $10,000 to $5,000,000, in whole cents."]
+    });
+
+await loans.CreateAsync(req.ApplicantId, amount, ct);
+
+// inside: the type is the proof, so there is nothing to re-check
+public interface ILoanService
+{
+    Task CreateAsync(int applicantId, LoanAmount amount, CancellationToken ct);
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>DataAnnotations for single fields, FluentValidation for rules that connect them</h3>
+    <p>DataAnnotations attributes such as <code>[Required]</code>, <code>[Range]</code> and <code>[EmailAddress]</code> sit on the DTO and check one field each. <code>[ApiController]</code> controllers run them for you, and so do minimal APIs from .NET 10 with <code>AddValidation()</code> (see <a href="#apidesign">API design</a>). A cross-field rule, such as a settlement date that must be after the approval date, needs <code>IValidatableObject</code> or a separate validator. FluentValidation keeps every rule for a type in one class, with cross-field comparisons, conditions, rule sets and async rules.</p>
+    <p class="why"><b>Why</b>Attributes are short and free to run, but a rule that needs two fields or the database doesn't fit in one. <code>IValidatableObject.Validate</code> also runs only after every attribute on the object has passed, so its error appears on a later submit than the others. A validator class puts the whole rule book for a request in one file you can read and unit test.</p>
+    <ul>
+      <li>Keep async rules, such as a broker reference that must be unique, few and last, and call <code>ValidateAsync</code>. FluentValidation throws if you call <code>Validate</code> on a validator that has async rules. <span class="wy"><b>Why</b>Each async rule is usually a database call on every request. With <code>Cascade(CascadeMode.Stop)</code> the lookup runs only when the cheap checks on that field have passed, so a blank field never costs a query.</span></li>
+      <li>Use a rule set for rules that apply only at one stage, such as final submission. <span class="wy"><b>Why</b>A saved draft with no settlement date yet is normal. The same rules on every save would block brokers from saving half-finished work.</span></li>
+      <li>Call the validator yourself in the endpoint. The FluentValidation docs no longer recommend the automatic MVC integration for new projects. <span class="wy"><b>Why</b>The automatic MVC pipeline can't run async rules, and an explicit call shows a reader exactly where validation happens.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class LoanApplicationValidator : AbstractValidator&lt;LoanApplicationRequest&gt;
+{
+    public LoanApplicationValidator(IBrokerReferences brokerRefs)
+    {
+        RuleFor(x =&gt; x.Amount).InclusiveBetween(10_000m, 5_000_000m);
+        RuleFor(x =&gt; x.TermMonths).InclusiveBetween(12, 360);
+        RuleFor(x =&gt; x.Email).NotEmpty().EmailAddress();
+
+        RuleFor(x =&gt; x.BrokerReference)
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty()
+            .MustAsync(async (r, ct) =&gt; !await brokerRefs.ExistsAsync(r, ct))
+            .WithMessage("This broker reference is already in use.");
+
+        RuleSet("Submit", () =&gt;
+        {
+            RuleFor(x =&gt; x.SettlementDate)
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .GreaterThan(x =&gt; x.ApprovalDate)
+                .WithMessage("Settlement date must be after the approval date.");
+        });
+    }
+}
+
+app.MapPost("/api/applications/submit", async Task&lt;Results&lt;Created&lt;ApplicationDto&gt;, ValidationProblem&gt;&gt; (
+    LoanApplicationRequest req, IValidator&lt;LoanApplicationRequest&gt; validator,
+    ApplicationService svc, CancellationToken ct) =&gt;
+{
+    var result = await validator.ValidateAsync(req,
+        o =&gt; o.IncludeRuleSets("Submit").IncludeRulesNotInRuleSet(), ct);
+    if (!result.IsValid) return TypedResults.ValidationProblem(result.ToDictionary());
+
+    ApplicationDto created = await svc.SubmitAsync(req, ct);
+    return TypedResults.Created($"/api/applications/{created.Id}", created);
+});</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Return every error in one response</h3>
+    <p>Run all the rules and send every failure back together, keyed by field, in the <code>ValidationProblemDetails</code> shape. FluentValidation does this by default. With DataAnnotations, pass <code>validateAllProperties: true</code> to <code>Validator.TryValidateObject</code>, or it checks only <code>[Required]</code>. Failing fast inside one field is fine: there is no point asking whether a date is after approval when it isn't a date at all.</p>
+    <p class="why"><b>Why</b>Every error the server keeps back costs the user another submit, wait and fix. Four mistakes reported one at a time take five round trips, and by the third the user thinks the form is broken. Reported together, they take two.</p>
+    <figure class="viz" id="v-vl-rules">
+      <div class="viz-bar"><span class="viz-label">Live model · loan application, approved 2026-03-03</span>
+        <div class="seg" role="group" aria-label="How the server reports errors"><button type="button" data-m="first" aria-pressed="true">Stop at first error</button><button type="button" data-m="all" aria-pressed="false">Collect all errors</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="presets" id="vl-pre"><button type="button" data-p="several">Several mistakes</button><button type="button" data-p="blank">Blank form</button><button type="button" data-p="early">Settles before approval</button><button type="button" data-p="email">Email typo only</button><button type="button" data-p="ok">All valid</button></div>
+        <div class="vl-form">
+          <div class="vl-row"><label for="vl-amount">Loan amount</label><input id="vl-amount" class="field" data-k="amount" value="45O000" autocomplete="off" spellcheck="false"><div class="vl-msg" id="vl-m-amount"></div></div>
+          <div class="vl-row"><label for="vl-termMonths">Term (months)</label><input id="vl-termMonths" class="field" data-k="termMonths" value="400" inputmode="numeric" autocomplete="off"><div class="vl-msg" id="vl-m-termMonths"></div></div>
+          <div class="vl-row"><span class="vl-lab">Approval date</span><span class="vl-ro">2026-03-03 (from the credit decision)</span></div>
+          <div class="vl-row"><label for="vl-settlementDate">Settlement date</label><input id="vl-settlementDate" class="field" data-k="settlementDate" value="2026-02-28" placeholder="YYYY-MM-DD" autocomplete="off" spellcheck="false"><div class="vl-msg" id="vl-m-settlementDate"></div></div>
+          <div class="vl-row"><label for="vl-email">Email</label><input id="vl-email" class="field" data-k="email" value="jo.citizen@example" autocomplete="off" spellcheck="false"><div class="vl-msg" id="vl-m-email"></div></div>
+        </div>
+        <div class="row-ctl">
+          <button class="btn" type="button" id="vl-play">Submit and fix</button>
+          <span class="stat">Errors in the form<b id="vl-errs">4</b></span>
+          <span class="stat">Round trips to succeed<b id="vl-trips">5</b></span>
+          <span class="pill" id="vl-res"></span>
+        </div>
+        <div class="log" id="vl-log" aria-live="polite"></div>
+      </div>
+      <p class="cap">Illustrative rules. Messages under each field show what the user sees after the first submit. Within one field the server stops at the first failed rule, which is the harmless kind of failing fast. Edit any field, or pick a preset, and compare the two modes.</p>
+    </figure>
+<pre><code class="cs">// first error only: the user finds the next mistake on the next submit
+// Problem(field, message) is a local helper that returns a one-field ValidationProblem
+if (req.Amount &lt; 10_000m) return Problem("amount", "Amount must be at least $10,000.");
+if (req.TermMonths &gt; 360) return Problem("termMonths", "Term must be 360 months or less.");
+
+// all errors: collect, then return once
+var errors = new Dictionary&lt;string, string[]&gt;();
+if (req.Amount &lt; 10_000m || req.Amount &gt; 5_000_000m)
+    errors["amount"] = ["Amount must be $10,000 to $5,000,000."];
+if (req.TermMonths &lt; 12 || req.TermMonths &gt; 360)
+    errors["termMonths"] = ["Term must be 12 to 360 months."];
+if (errors.Count &gt; 0) return TypedResults.ValidationProblem(errors);
+
+// DataAnnotations by hand: without the last argument only [Required] is checked
+var results = new List&lt;ValidationResult&gt;();
+bool ok = Validator.TryValidateObject(req, new ValidationContext(req), results, validateAllProperties: true);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Client-side checks are for speed; the server still decides</h3>
+    <p>Checks in the browser give instant feedback, so keep them. But anyone can skip them: switch off JavaScript, edit the page in the browser's developer tools, or post to the API from a script. Broker integrations never see your form at all. Run every rule on the server too. In Web Forms, validator controls run again on the server during the postback, but the click handler still has to check <code>Page.IsValid</code> before it saves.</p>
+    <p class="why"><b>Why</b>A rule that exists only in JavaScript is a suggestion. The first time someone posts straight to the API, a $50m loan or a blank surname reaches the stored procedure and gets saved. In Web Forms, a handler that skips <code>Page.IsValid</code> saves the bad data even though the validators failed.</p>
+<pre><code class="vb">Protected Sub btnSubmit_Click(sender As Object, e As EventArgs) Handles btnSubmit.Click
+    If Not Page.IsValid Then Return     ' validators re-ran on the server; respect the result
+    SaveApplication()
+End Sub</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Mapping: write it by hand or generate it at compile time</h3>
+    <p>Mapping copies values between an entity and a DTO. Hand-written mapping is plain code: Find All References finds it, and renaming a property breaks the build at every place that uses it. Convention mappers such as AutoMapper and Mapster match properties by name at runtime, so a renamed property simply stops being copied. If you use one, call <code>AssertConfigurationIsValid()</code> in a unit test, which fails when a destination property has no source. A source-generated mapper such as Mapperly writes ordinary mapping code during the build and gives a build warning or error for a target property it can't fill.</p>
+    <p class="why"><b>Why</b>A missed mapping throws no exception. The DTO field is just left at its default, so a loan amount shows as $0 or an applicant's name is blank on a document sent to a customer. Hand-written or generated code turns that into a compile error or warning before anyone runs the app.</p>
+<pre><code class="cs">public sealed record LoanSummaryDto(int Id, string Reference, decimal Amount);
+
+// hand-written: searchable, and a rename is a compile error
+public static class LoanMappings
+{
+    public static LoanSummaryDto ToSummary(this Loan loan) =&gt;
+        new(loan.Id, loan.Reference, loan.Amount);
+}
+
+// or Mapperly: the method body is generated at build time
+[Mapper]
+public static partial class LoanMapper
+{
+    public static partial LoanSummaryDto ToSummaryDto(Loan loan);
+}
+
+// or AutoMapper: make a missing map fail a test, not a customer document
+[Fact]
+public void Mapping_configuration_is_valid() =&gt;
+    _mapper.ConfigurationProvider.AssertConfigurationIsValid();</code></pre>
   </article>
 </section>
 
@@ -3143,6 +3395,170 @@ Assert.True(service.IsExpired(offer));</code></pre>
   </article>
 </section>
 
+<!-- ============ MESSAGING ============ -->
+<section class="sec" id="messaging">
+  <div class="sec-head">
+    <span class="lvl adv">Advanced</span>
+    <h2>Messaging &amp; the outbox</h2>
+    <p>A message broker such as Azure Service Bus or RabbitMQ lets one part of the system hand work to another without waiting for it. The hard part is keeping the database and the messages in step when something crashes halfway.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Queues decouple the sender from the work</h3>
+    <p>The sender puts a message on a queue and carries on. A consumer, often in another service, takes messages off and processes them at its own pace. The broker is a separate server that stores messages until they are processed, unlike an in-process <a href="#channels">channel</a>, which lives and dies with your app. Approving a loan can publish <code>LoanApproved</code>, and the document service picks it up when it is ready.</p>
+    <p class="why"><b>Why</b>If the document service is down for ten minutes, approvals still succeed and the messages wait in the queue until it comes back. A burst of 400 settlement updates at 9 am is worked through at the consumer's speed, instead of 400 calls hitting it at once and timing out.</p>
+    <ul>
+      <li>Send ids and the facts the consumer needs, not whole records or documents.<span class="wy"><b>Why</b>Brokers limit message size: the Service Bus Standard tier allows 256 KB. A copy of a whole record is also stale by the time it is read, so the consumer should load anything that can change from the source.</span></li>
+      <li>Treat the message as a contract: add fields, don't rename or remove them, and put a version in the type name (see <a href="#apidesign">API design</a>).<span class="wy"><b>Why</b>The sender and the consumer are deployed at different times. Messages already in the queue were written by the old version and are read by the new one, so a renamed field arrives empty.</span></li>
+    </ul>
+<pre><code class="cs">// v1 contract: ids and the facts the consumer needs, not the whole loan
+public sealed record LoanApprovedV1(Guid MessageId, int LoanId, decimal ApprovedAmount, DateTimeOffset ApprovedAt);
+
+var evt = new LoanApprovedV1(Guid.NewGuid(), loan.Id, loan.Amount, clock.GetUtcNow());
+var message = new ServiceBusMessage(BinaryData.FromObjectAsJson(evt))
+{
+    MessageId = evt.MessageId.ToString(),     // the consumer dedupes on this
+    Subject = "LoanApproved.v1",
+    ContentType = "application/json"
+};
+await sender.SendMessageAsync(message, ct);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>At-least-once delivery: expect duplicates and any order</h3>
+    <p>Brokers usually deliver at least once. In Service Bus peek-lock mode the consumer receives a message, processes it and then completes it. If the consumer crashes, throws, or takes longer than the lock, the message is delivered again, even if the work was already done. Make every consumer safe to run twice: record each message id in an inbox table, in the same transaction as the work, and skip ids you have already seen. This is the consumer's half of idempotency, the same idea as the <a href="#apidesign">idempotency keys</a> an API keeps.</p>
+    <p class="why"><b>Why</b>Duplicates are normal. They happen on every crash, deploy or slow handler that loses its lock. Without a dedupe check, the mortgage broker gets two copies of the loan documents, or a settlement is booked twice.</p>
+    <ul>
+      <li>Put the inbox insert and the work in one database transaction.<span class="wy"><b>Why</b>If they commit separately, a crash between them either marks a message as done when the work never happened, or does the work without marking it, so it runs again.</span></li>
+      <li>For calls outside the database, such as emailing a mortgage broker, pass the message id on as an idempotency key, or record that the call was made.<span class="wy"><b>Why</b>A database rollback can't recall an email. Only the receiving system, or your own record, can tell that it already went out.</span></li>
+      <li>Don't rely on order. Check the current state before acting, and use Service Bus sessions, with the loan id as the session id, when one loan's messages must be handled in sequence.<span class="wy"><b>Why</b>Several consumers run in parallel, and while one retries a message, the others carry on with newer ones. ValuationCompleted can arrive before ValuationOrdered, and a handler that assumes otherwise fails or overwrites newer data.</span></li>
+    </ul>
+<pre><code class="cs">// AutoCompleteMessages is true by default: returning normally completes the message,
+// and an exception abandons it so it is delivered again
+processor.ProcessMessageAsync += async args =&gt;
+{
+    var msg = args.Message;
+    await using var conn = new SqlConnection(connStr);
+    await conn.OpenAsync(args.CancellationToken);
+    await using var tx = await conn.BeginTransactionAsync(args.CancellationToken);
+    try
+    {
+        await conn.ExecuteAsync("INSERT dbo.Inbox (MessageId) VALUES (@Id)", new { Id = msg.MessageId }, tx);
+    }
+    catch (SqlException ex) when (ex.Number is 2627 or 2601)   // duplicate key: processed before
+    {
+        return;                                        // completed without doing the work again
+    }
+    await GenerateLoanDocumentsAsync(msg, conn, tx, args.CancellationToken);
+    await tx.CommitAsync(args.CancellationToken);
+};</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>The dual-write problem</h3>
+    <p>Saving a loan to SQL Server and publishing <code>LoanApproved</code> to the broker are writes to two different systems, and they can't share an ordinary database transaction. Whichever order you choose, a crash between the two leaves them disagreeing. Save first and crash, and the message is never sent. Publish first and crash before the commit, and the message announces a change that was rolled back.</p>
+    <p class="why"><b>Why</b>Both failures are silent. An approved loan whose documents are never generated just sits there until someone chases it. A document pack sent for a loan that is still Pending goes to the mortgage broker and has to be withdrawn. A crash only needs to land in a gap of a few milliseconds, and a busy system with regular deploys will hit that gap eventually.</p>
+    <figure class="viz" id="v-mq-outbox">
+      <div class="viz-bar"><span class="viz-label">Live model · approve loan 1042, then crash</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="How the message is sent"><button type="button" data-m="save" aria-pressed="true">Two writes: save first</button><button type="button" data-m="pub" aria-pressed="false">Two writes: publish first</button><button type="button" data-m="outbox" aria-pressed="false">Outbox</button></div>
+          <button class="btn" type="button" id="mq-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="mq-sys">
+          <div class="mq-box" id="mq-db"><span>SQL Server</span><b>Loan 1042: <em id="mq-loan">Approved</em></b><small>Outbox: <em id="mq-out">not used</em></small></div>
+          <div class="mq-box" id="mq-bus"><span>Queue</span><b id="mq-q">empty</b><small>Published: <em id="mq-pubn">0</em></small></div>
+          <div class="mq-box" id="mq-con"><span>Document service</span><b id="mq-docs">no documents</b><small>Inbox: <em id="mq-inbox">not used</em></small></div>
+        </div>
+        <ol class="mq-steps" id="mq-steps"></ol>
+        <div class="row-ctl" aria-live="polite"><span class="pill bad" id="mq-verdict">Row saved, message lost</span></div>
+      </div>
+      <p class="cap">Illustrative. The crash stands for a deploy, an app pool recycle or an out-of-memory error. In the outbox run, the relay also fails to mark its row as sent, so the same message is published twice and the consumer's inbox drops the copy.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>The transactional outbox</h3>
+    <p>Don't publish from the request. Insert the message into an <code>Outbox</code> table in the same transaction as the business change, so both commit or neither does. A separate relay, usually a background job (see <a href="#jobs">Background jobs</a>), reads unsent rows, publishes them and marks them as sent. Libraries such as MassTransit and NServiceBus include an outbox, so check yours before building one.</p>
+    <p class="why"><b>Why</b>The database transaction now covers both the change and the promise to announce it. A crash before the commit loses both, which is consistent. A crash after it leaves the message waiting in the table, and the relay sends it when the app comes back.</p>
+    <ul>
+      <li>Expect the relay to publish some messages twice, and dedupe in the consumer.<span class="wy"><b>Why</b>If the relay publishes and then fails before marking the row as sent, the next pass sends it again. The outbox guarantees at least once, never exactly once.</span></li>
+      <li>Use the outbox row's id as the broker's <code>MessageId</code>.<span class="wy"><b>Why</b>Both copies then carry the same id, so the consumer's inbox recognises the second one. A new id per send would make every copy look new.</span></li>
+      <li>Delete or archive sent rows on a schedule.<span class="wy"><b>Why</b>The table grows with every change, and the relay's query for unsent rows slows down as it does.</span></li>
+    </ul>
+<pre><code class="sql">CREATE TABLE dbo.Outbox (
+    MessageId  uniqueidentifier NOT NULL CONSTRAINT PK_Outbox PRIMARY KEY,
+    Type       varchar(100)     NOT NULL,
+    Payload    nvarchar(max)    NOT NULL,
+    CreatedUtc datetime2(3)     NOT NULL CONSTRAINT DF_Outbox_CreatedUtc DEFAULT SYSUTCDATETIME(),
+    SentUtc    datetime2(3)     NULL
+);
+
+-- inside dbo.usp_ApproveLoan
+SET XACT_ABORT ON;
+BEGIN TRAN;
+    UPDATE dbo.Loans SET Status = 'Approved' WHERE Id = @LoanId;
+    INSERT dbo.Outbox (MessageId, Type, Payload)
+    VALUES (NEWID(), 'LoanApproved.v1', CONCAT(N'{"loanId":', @LoanId, N'}'));
+COMMIT;</code></pre>
+<pre><code class="cs">public sealed class OutboxRelay(IServiceScopeFactory scopes, ServiceBusSender sender,
+    ILogger&lt;OutboxRelay&gt; log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var outbox = scope.ServiceProvider.GetRequiredService&lt;IOutboxStore&gt;();
+                foreach (var row in await outbox.GetUnsentAsync(50, stoppingToken))   // oldest first
+                {
+                    await sender.SendMessageAsync(new ServiceBusMessage(row.Payload)
+                    {
+                        MessageId = row.MessageId.ToString(),
+                        Subject = row.Type
+                    }, stoppingToken);
+                    await outbox.MarkSentAsync(row.MessageId, stoppingToken);   // if this fails, the row is sent again
+                }
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                log.LogError(ex, "Outbox relay pass failed");
+            }
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Poison messages and the dead-letter queue</h3>
+    <p>A poison message is one that fails every time, such as a valuation response with malformed XML. Each failure returns it to the queue, so it is delivered again and again. Service Bus counts the deliveries, and when the count passes the queue's maximum delivery count, 10 by default, it moves the message to the queue's dead-letter queue. RabbitMQ uses a dead-letter exchange that you configure on the queue. A quorum queue also has a delivery limit, but a classic queue redelivers a failing message forever unless your code rejects it without requeueing. When your code can tell that a message will never succeed, dead-letter it straight away.</p>
+    <p class="why"><b>Why</b>Without a limit, one bad message is retried forever. It wastes processing time, fills the logs with the same error, and can hold up the messages behind it. In the dead-letter queue it is parked with a reason, the rest keep flowing, and someone can fix the data and resubmit it.</p>
+    <ul>
+      <li>Alert when the dead-letter queue is not empty.<span class="wy"><b>Why</b>Service Bus never cleans up the dead-letter queue, and messages there don't expire. Each one is a piece of work, such as a settlement update, that has not happened, and nothing else will tell you about it.</span></li>
+      <li>Give the reason and the error when you dead-letter a message.<span class="wy"><b>Why</b>Whoever looks at it later needs to know what went wrong without reproducing it. A message with no reason forces them to guess.</span></li>
+      <li>Retry on the transient errors only.<span class="wy"><b>Why</b>A timeout calling a provider may work next time, so let the message be delivered again. A validation error will fail the same way on every one of the ten attempts.</span></li>
+    </ul>
+<pre><code class="cs">processor.ProcessMessageAsync += async args =&gt;
+{
+    ValuationResponse response;
+    try
+    {
+        response = ValuationResponse.Parse(args.Message.Body.ToString());
+    }
+    catch (Exception ex) when (ex is FormatException or XmlException)   // malformed payload: every retry would fail the same way
+    {
+        await args.DeadLetterMessageAsync(args.Message, "MalformedPayload", ex.Message, args.CancellationToken);
+        return;
+    }
+    await ApplyValuationAsync(response, args.CancellationToken);   // a timeout here throws: delivered again
+};</code></pre>
+  </article>
+</section>
+
 <!-- ============ MIDDLEWARE ============ -->
 <section class="sec" id="middleware">
   <div class="sec-head">
@@ -3990,6 +4406,190 @@ app.MapPut("/api/v1/loans/{id:int}", async Task&lt;Results&lt;NoContent, NotFoun
   </article>
 </section>
 
+<!-- ============ JOBS ============ -->
+<section class="sec" id="jobs">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Background jobs</h2>
+    <p>Polling a settlement provider, sending valuation requests, emailing brokers and generating documents all run in the background, with nobody watching. This chapter covers how those jobs stop cleanly, survive errors and restarts, and avoid running twice.</p>
+  </div>
+
+  <article class="tip">
+    <h3><code>ExecuteAsync</code>: honour the stopping token</h3>
+    <p>A hosted service that derives from <code>BackgroundService</code> does its work in <code>ExecuteAsync(CancellationToken stoppingToken)</code>. When the app is told to stop, the host cancels that token and then waits up to <code>HostOptions.ShutdownTimeout</code> for the method to finish: 30 seconds by default, or 5 seconds in .NET 5 and earlier. Pass the token to every call that can wait, and check it before you start the next item. The Worker Service setup itself is in <a href="#migration">.NET Framework → modern .NET</a>.</p>
+    <p class="why"><b>Why</b>Deploys, Windows service restarts and server patching all stop the app. Code that ignores the token carries on until the timeout runs out, and then the process ends in the middle of a job. A document is left half-written, or an email has gone out but the row that says so was never updated, so it is sent again after the restart. Code that honours the token stops at a clean point between jobs.</p>
+    <ul>
+      <li>Stop taking new work as soon as the token is cancelled, and let the current item finish if it is short.<span class="wy"><b>Why</b>Finishing a two-second job is cleaner than abandoning it. Starting a fresh one that the timeout will cut off halfway is the worst of both.</span></li>
+      <li>Raise <code>ShutdownTimeout</code> if one item can take longer than the default.<span class="wy"><b>Why</b>When the timeout runs out, services that are still running are stopped anyway, even in the middle of their work.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class DocumentWorker(IDocumentQueue queue, IDocumentGenerator docs) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)            // no new job once a stop is requested
+        {
+            var job = await queue.NextAsync(stoppingToken);       // waits for a job; a stop ends the wait at once
+            await docs.GenerateAsync(job, stoppingToken);         // the token reaches the SQL and HTTP calls too
+        }
+    }
+}
+
+// Program.cs: how long the host waits for ExecuteAsync after a stop
+builder.Services.Configure&lt;HostOptions&gt;(o =&gt; o.ShutdownTimeout = TimeSpan.FromSeconds(45));</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>An unhandled exception stops the whole host <span class="ver">.NET 6</span></h3>
+    <p>From .NET 6, an exception that escapes <code>ExecuteAsync</code> is logged and the host stops. That is the default, <code>BackgroundServiceExceptionBehavior.StopHost</code>. Before .NET 6 the exception was lost: the service quietly stopped working and the app kept running. Catch exceptions around each item inside the loop, log them with the item's id, and move on to the next one.</p>
+    <p class="why"><b>Why</b>In a web app, background services share the host with the website. One malformed settlement response that escapes the loop stops the whole app, website included. Switching to <code>Ignore</code> keeps the app up but leaves this loop dead, so nothing is polled and nobody notices until a broker asks why a loan never settled.</p>
+    <ul>
+      <li>Put the <code>try</code> inside the loop, around one item.<span class="wy"><b>Why</b>One bad item is logged and skipped, and the next one still runs. A <code>try</code> around the whole loop ends the loop at the first error.</span></li>
+      <li>Let the cancellation through: add <code>when (!stoppingToken.IsCancellationRequested)</code> to the catch.<span class="wy"><b>Why</b>A plain <code>catch (Exception)</code> also catches the <code>OperationCanceledException</code> thrown during shutdown. It then logs a false error on every deploy and can carry on to the next item after the stop.</span></li>
+      <li>Before .NET 10, keep slow synchronous code out of the start of <code>ExecuteAsync</code>.<span class="wy"><b>Why</b>Until .NET 10, the code before the first <code>await</code> runs during startup and blocks the other services from starting. From .NET 10 the whole method runs in the background.</span></li>
+    </ul>
+<pre><code class="cs">protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+{
+    while (!stoppingToken.IsCancellationRequested)
+    {
+        var update = await updates.NextAsync(stoppingToken);
+        try
+        {
+            await ApplySettlementUpdateAsync(update, stoppingToken);
+        }
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+        {
+            log.LogError(ex, "Settlement update {UpdateId} for loan {LoanId} failed", update.Id, update.LoanId);
+            await updates.MarkFailedAsync(update.Id, ex.Message, CancellationToken.None);
+        }
+    }
+}
+
+// the pre-.NET 6 behaviour: the host stays up, this loop stays dead
+// builder.Services.Configure&lt;HostOptions&gt;(o =&gt;
+//     o.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Scoped services: one scope per unit of work</h3>
+    <p><code>AddHostedService</code> registers the service as a singleton, and no scope is created for it. A <code>DbContext</code> or any other scoped service taken in its constructor would live as long as the app (in Development the host refuses to start instead), which is the captive dependency from <a href="#plumbing">App plumbing</a>. Inject <code>IServiceScopeFactory</code> instead, and create a scope with <code>CreateAsyncScope</code> for each job or each pass of the loop.</p>
+    <p class="why"><b>Why</b>A <code>DbContext</code> kept for days keeps every entity it has loaded in its change tracker. Memory grows, and later queries hand back the tracked copies instead of the current values in the table. After one failed <code>SaveChanges</code>, the failed changes stay tracked and are tried again on every later save. A new scope gives each job a clean context, and disposing the scope frees it.</p>
+    <ul>
+      <li>Give every job its own scope when jobs run in parallel.<span class="wy"><b>Why</b>A <code>DbContext</code> is not thread-safe. Two jobs sharing one fail with an <code>InvalidOperationException</code> saying a second operation started before the previous one completed.</span></li>
+      <li>Use <code>await using</code> with <code>CreateAsyncScope</code>.<span class="wy"><b>Why</b>Services that only support async disposal throw when they are disposed through the plain <code>using</code> path.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class ValuationStatusWorker(IServiceScopeFactory scopes) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            await using (var scope = scopes.CreateAsyncScope())            // new scope, new DbContext
+            {
+                var db = scope.ServiceProvider.GetRequiredService&lt;LoansDbContext&gt;();
+                var provider = scope.ServiceProvider.GetRequiredService&lt;IValuationClient&gt;();
+                await CheckPendingValuationsAsync(db, provider, stoppingToken);
+            }                                                              // disposed here, tracker and all
+            await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>PeriodicTimer</code> for work on a schedule <span class="ver">.NET 6</span></h3>
+    <p><code>PeriodicTimer</code> ticks at a fixed interval, and you <code>await</code> each tick with <code>WaitForNextTickAsync</code>. Only one wait can be pending at a time, and ticks that happen while your work is still running are merged into one. Runs never overlap, and they never pile up behind a slow one. From .NET 8 the constructor also takes a <code>TimeProvider</code>, so tests can move time forward with <code>FakeTimeProvider</code>.</p>
+    <p class="why"><b>Why</b><code>System.Threading.Timer</code> calls your callback on schedule whether or not the last call has finished. On a day the provider is slow, a poll every 60 seconds that takes 90 seconds runs twice at once, and both copies can pick up the same pending settlement and send it twice. A <code>Task.Delay(60s)</code> loop can't overlap, but it waits the full minute after each run, so a 20-second poll actually runs every 80 seconds.</p>
+    <ul>
+      <li>Run once straight away, then on each tick, with <code>do … while</code>.<span class="wy"><b>Why</b>The first tick comes one full interval after the timer is created. Without it, a restart delays the first poll by that long.</span></li>
+      <li>The timer only covers one process.<span class="wy"><b>Why</b>Two servers each run their own timer, so the same poll still runs twice. The last tip covers that.</span></li>
+    </ul>
+<pre><code class="cs">public sealed class SettlementPoller(TimeProvider clock, ISettlementService settlements,
+    ILogger&lt;SettlementPoller&gt; log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), clock);
+        try
+        {
+            do
+            {
+                try
+                {
+                    await settlements.PollPendingAsync(stoppingToken);
+                }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    log.LogError(ex, "Settlement poll failed");
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // normal shutdown
+        }
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Restarts lose in-memory work: persist jobs that matter</h3>
+    <p>A <code>Channel</code> (see <a href="#channels">Channels</a>) or a <code>ConcurrentQueue</code> lives in the process's memory. A deploy, an app pool recycle, a crash or a reboot empties it, and nothing records that those jobs existed. When losing a job matters, such as a valuation request or a settlement email, save it before you do it: in a jobs table that workers take rows from, or through a library with persistent storage such as Hangfire or Quartz.NET.</p>
+    <p class="why"><b>Why</b>A lost job fails silently. No error is logged for work that simply disappeared from memory, so nobody looks. A broker finds out days later that the valuation was never ordered.</p>
+    <figure class="viz" id="v-bj-crash">
+      <div class="viz-bar"><span class="viz-label">Live model · six jobs, the app restarts during job 4</span>
+        <div class="row-ctl">
+          <div class="seg" role="group" aria-label="Where the jobs are kept"><button type="button" data-m="mem" aria-pressed="true">In-memory queue</button><button type="button" data-m="db" aria-pressed="false">Persisted jobs table</button></div>
+          <button class="btn" type="button" id="bj-play">Play</button>
+        </div>
+      </div>
+      <div class="viz-stage">
+        <div class="bj-top"><span class="pill good" id="bj-app">App running</span><span class="bj-store" id="bj-store">Jobs kept in process memory</span></div>
+        <ol class="bj-jobs" id="bj-jobs"></ol>
+        <div class="row-ctl" aria-live="polite"><span class="stat">Done <b id="bj-done">3</b> of 6</span><span class="stat">Lost <b id="bj-lost">3</b></span><span class="stat">Ran twice <b id="bj-twice">0</b></span><span class="pill bad" id="bj-verdict">3 jobs lost, no error logged</span></div>
+        <div class="log bj-log" id="bj-log"></div>
+      </div>
+      <p class="cap">Illustrative. The restart stands for a deploy, a crash or an app pool recycle. In the jobs table, job 4 was marked Running when the app died, so its lease has to expire before another pass picks it up and runs it again.</p>
+    </figure>
+    <p>Persisting jobs brings two new facts to design for.</p>
+    <ul>
+      <li>A job that was running when the app stopped runs again. Make every job safe to run twice, for example by checking a sent flag or passing an idempotency key (see <a href="#apidesign">API design</a>).<span class="wy"><b>Why</b>Job 4 in the model may have sent its email just before the crash. Without a check, the broker gets the same approval email twice.</span></li>
+      <li>Give each taken job an expiry time, a lease, and cap the number of attempts.<span class="wy"><b>Why</b>A server that dies mid-job never hands its job back. Without an expiry the job stays Running forever. Without a cap, a job that always fails is retried forever. Make the lease longer than the slowest job, or another server takes it while it still runs.</span></li>
+      <li>Several servers run the same code. Take rows with one atomic <code>UPDATE</code> using <code>READPAST</code>, and run timed jobs through a single scheduler or behind a distributed lock such as <code>sp_getapplock</code>.<span class="wy"><b>Why</b>Two web servers means two timers and two workers. A C# <code>lock</code> only covers its own process (see <a href="#concurrency">Concurrency</a>), so without a database-level lock both servers take the same job.</span></li>
+    </ul>
+<pre><code class="sql">CREATE TABLE dbo.Jobs (
+    Id          bigint IDENTITY  NOT NULL CONSTRAINT PK_Jobs PRIMARY KEY,
+    JobType     varchar(50)      NOT NULL,          -- e.g. 'SendValuationRequest'
+    Payload     nvarchar(max)    NOT NULL,
+    Status      varchar(10)      NOT NULL CONSTRAINT DF_Jobs_Status DEFAULT 'Queued',   -- Queued, Running, Done, Failed
+    Attempts    int              NOT NULL CONSTRAINT DF_Jobs_Attempts DEFAULT 0,
+    LockedUntil datetime2(0)     NULL
+);
+
+-- claim the oldest job; READPAST skips rows another server has locked, so no two servers take the same one
+WITH nextJob AS (
+    SELECT TOP (1) *
+    FROM   dbo.Jobs WITH (ROWLOCK, UPDLOCK, READPAST)
+    WHERE  (Status = 'Queued' OR (Status = 'Running' AND LockedUntil &lt; SYSUTCDATETIME()))   -- lease expired
+      AND  Attempts &lt; 5          -- rows that hit 5 need a sweep that sets Failed and alerts
+    ORDER BY Id
+)
+UPDATE nextJob
+SET    Status = 'Running', Attempts = Attempts + 1,
+       LockedUntil = DATEADD(MINUTE, 5, SYSUTCDATETIME())
+OUTPUT inserted.Id, inserted.JobType, inserted.Payload, inserted.Attempts;
+
+-- one server at a time runs the nightly arrears job; the others get a negative result at once and skip it
+-- the lock only stops overlap: also record the run date so a timer that fires later skips it
+-- keep this connection open while the job runs, and call sp_releaseapplock in a finally;
+-- a pooled connection closed without it can keep the lock until the pool reuses it
+DECLARE @r int;
+EXEC @r = sp_getapplock @Resource = 'ArrearsNightly', @LockMode = 'Exclusive',
+                        @LockOwner = 'Session', @LockTimeout = 0;
+IF @r &lt; 0 RETURN;</code></pre>
+  </article>
+</section>
+
 <!-- ============ MIGRATION ============ -->
 <section class="sec" id="migration">
   <div class="sec-head">
@@ -4728,6 +5328,115 @@ public class Loan { }</code></pre>
 </section>
 
 
+
+<!-- ============ ANALYZERS ============ -->
+<section class="sec" id="analyzers">
+  <div class="sec-head">
+    <span class="lvl tool">Toolbox</span>
+    <h2>Analyzers &amp; code quality</h2>
+    <p>Analyzers read your code while it compiles and flag mistakes the compiler allows, such as culture-dependent formatting or a lost cancellation token. Tuned on purpose, they catch these in the build instead of in code review or production.</p>
+  </div>
+
+  <article class="tip">
+    <h3>The SDK already runs analyzers: choose the level and mode <span class="ver">.NET 5 · modes .NET 6</span></h3>
+    <p>The .NET SDK includes the Roslyn code-quality analyzers, whose rule ids start with CA. They are on by default for projects that target .NET 5 or later. For SDK-style projects that target .NET Framework or .NET Standard, set <code>EnableNETAnalyzers</code> to true. Old-style project files, like most Web Forms projects, need the <code>Microsoft.CodeAnalysis.NetAnalyzers</code> NuGet package instead. <code>AnalysisMode</code> decides how many rules are on: <code>Default</code> makes only a small set into build warnings, and <code>Minimum</code>, <code>Recommended</code> and <code>All</code> each turn on more. <code>AnalysisLevel</code> locks which release's rules you get, and accepts a combined value such as <code>latest-recommended</code>, which the <a href="#build">build chapter</a> uses. Code-style rules (ids starting IDE) show in the editor but skip command-line builds unless <code>EnforceCodeStyleInBuild</code> is true.</p>
+    <p class="why"><b>Why</b>With the defaults, almost nothing warns, so a culture bug or a missing cancellation token passes the build in silence. Locking <code>AnalysisLevel</code> means a new SDK or target framework can't add a few hundred warnings on upgrade day; you raise the level when the team is ready.</p>
+<pre><code class="xml">&lt;!-- Directory.Build.props --&gt;
+&lt;PropertyGroup&gt;
+  &lt;AnalysisLevel&gt;10.0&lt;/AnalysisLevel&gt;                     &lt;!-- the .NET 10 rule set, even on a newer SDK --&gt;
+  &lt;AnalysisMode&gt;Recommended&lt;/AnalysisMode&gt;
+  &lt;EnforceCodeStyleInBuild&gt;true&lt;/EnforceCodeStyleInBuild&gt;
+&lt;/PropertyGroup&gt;
+
+&lt;!-- SDK-style project targeting .NET Framework or .NET Standard --&gt;
+&lt;PropertyGroup&gt;
+  &lt;EnableNETAnalyzers&gt;true&lt;/EnableNETAnalyzers&gt;
+&lt;/PropertyGroup&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Set each rule's severity in <code>.editorconfig</code></h3>
+    <p>Every rule has a severity: <code>error</code>, <code>warning</code>, <code>suggestion</code>, <code>silent</code> or <code>none</code>. Errors and warnings appear in the build output, and an error fails the build. A suggestion shows as grey dots under the code in Visual Studio and never fails anything. Set the severity per rule id in <code>.editorconfig</code>, or for a whole category at once. The list below shows good rules to raise in a lending API.</p>
+    <p class="why"><b>Why</b>Raising only the rules your team has agreed on keeps every warning meaningful. A list of 2,000 warnings gets ignored; a list of 12 gets fixed.</p>
+    <ul>
+      <li><code>CA1305</code> Specify IFormatProvider: <code>ToString</code>, <code>Parse</code> and <code>string.Format</code> called without a culture. <span class="wy"><b>Why</b>The server's region setting then decides whether an amount is written as 1234.50 or 1234,50 in an export file. See the <a href="#money">money chapter</a>.</span></li>
+      <li><code>CA1310</code> flags comparisons such as <code>string.Compare(a, b)</code> that use the current culture by default, and <code>CA1309</code> asks for <code>Ordinal</code> or <code>OrdinalIgnoreCase</code>. <span class="wy"><b>Why</b>Culture-based comparisons can sort and match codes differently on a server with other regional settings.</span></li>
+      <li><code>CA2016</code> Forward the <code>CancellationToken</code> to methods that take one. <span class="wy"><b>Why</b>When the user closes the page, the query and HTTP calls below carry on to the end, holding a connection for a response nobody will read.</span></li>
+      <li><code>CA1848</code> Use the <code>LoggerMessage</code> delegates. <span class="wy"><b>Why</b><code>LogInformation</code> and friends box value-type arguments into an array on every call, even when that log level is switched off, and parse the template each time.</span></li>
+      <li><code>CA2007</code> Consider <code>ConfigureAwait</code>, in shared libraries only. <span class="wy"><b>Why</b>ASP.NET Core has no synchronization context, so in an API app it changes nothing. A library that old Web Forms code also calls can deadlock without it when that code blocks on the task (see <a href="#async">async</a>).</span></li>
+    </ul>
+<pre><code>[*.{cs,vb}]
+dotnet_diagnostic.CA1305.severity = warning
+dotnet_diagnostic.CA1310.severity = warning
+dotnet_diagnostic.CA1849.severity = warning
+dotnet_diagnostic.CA2016.severity = warning
+dotnet_diagnostic.CA1848.severity = suggestion
+
+# a whole category at once
+dotnet_analyzer_diagnostic.category-Globalization.severity = warning
+
+# in the shared library folder's own .editorconfig only
+dotnet_diagnostic.CA2007.severity = warning</code></pre>
+    <figure class="viz" id="v-az-ladder">
+      <div class="viz-bar"><span class="viz-label">Live model · six lines in one async method</span>
+        <div class="seg" role="group" aria-label="Analyzer profile"><button type="button" data-m="def" aria-pressed="true">Default</button><button type="button" data-m="team" aria-pressed="false">Team ruleset</button><button type="button" data-m="wae" aria-pressed="false">Warnings as errors</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="az-lines" id="az-lines"></div>
+        <div class="row-ctl">
+          <span class="pill" id="az-build"></span>
+          <span class="stat">Errors<b id="az-err">0</b></span>
+          <span class="stat">Warnings<b id="az-warn">1</b></span>
+          <span class="stat">Editor suggestions<b id="az-sug">1</b></span>
+          <button class="btn ghost" type="button" id="az-reset">Undo all fixes</button>
+        </div>
+        <div class="sqlout" id="az-cfg"></div>
+      </div>
+      <p class="cap">Severities follow the Microsoft Learn rule pages for .NET 10. In Default mode only <code>CA2200</code> warns and <code>CA2016</code> is an editor suggestion. The third profile lists chosen ids in <code>WarningsAsErrors</code>, so the two culture rules stay warnings while old code is cleaned up. Press Fix on a line to see the build change.</p>
+    </figure>
+  </article>
+
+  <article class="tip">
+    <h3>Make chosen warnings errors, then grow the list</h3>
+    <p><code>TreatWarningsAsErrors</code> makes every warning fail the build. In a new repo that's the right default. In an old one it can turn hundreds of existing warnings into errors on day one. <code>WarningsAsErrors</code> takes a list of ids instead, for rules already raised to warning: the rules new code must never break, or ones the team has already cleaned up. Everything else stays a warning while it is fixed bit by bit, and each id joins the list once its count reaches zero. If you do use <code>TreatWarningsAsErrors</code>, setting <code>CodeAnalysisTreatWarningsAsErrors</code> to false keeps CA warnings as plain warnings.</p>
+    <p class="why"><b>Why</b>A build that suddenly fails on 600 old warnings usually ends with someone switching the setting off. A short list that already passes stops new problems today, and it only ever gets longer.</p>
+<pre><code class="xml">&lt;PropertyGroup&gt;
+  &lt;!-- new code must not break these; the rest stay warnings for now --&gt;
+  &lt;WarningsAsErrors&gt;$(WarningsAsErrors);CA2016;CA2200;CA1849;RS0030&lt;/WarningsAsErrors&gt;
+&lt;/PropertyGroup&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Ban APIs with <code>BannedSymbols.txt</code></h3>
+    <p>The <code>Microsoft.CodeAnalysis.BannedApiAnalyzers</code> package reports <code>RS0030</code> wherever code uses an API listed in <code>BannedSymbols.txt</code>. Add the file to the project as <code>AdditionalFiles</code>. Each line is a documentation ID, with <code>T:</code> for a type, <code>M:</code> for a method or <code>P:</code> for a property, then an optional message after a semicolon. Good candidates: <code>DateTime.Now</code>, which <code>TimeProvider</code> replaces (see <a href="#plumbing">plumbing</a>), <code>Task&lt;T&gt;.Result</code>, and the old <code>System.Data.SqlClient</code> types.</p>
+    <p class="why"><b>Why</b>A code review comment is forgotten by the next sprint. A banned API fails the same way on every build and every machine, and the message tells the developer what to use instead.</p>
+<pre><code class="xml">&lt;!-- Directory.Build.props --&gt;
+&lt;ItemGroup&gt;
+  &lt;PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" /&gt;   &lt;!-- version in Directory.Packages.props --&gt;
+  &lt;AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" /&gt;
+&lt;/ItemGroup&gt;</code></pre>
+<pre><code>// BannedSymbols.txt
+P:System.DateTime.Now;Use TimeProvider.GetUtcNow() so tests can set the clock
+P:System.DateTime.Today;Use TimeProvider
+P:System.Threading.Tasks.Task`1.Result;Await the task; .Result blocks a thread
+T:System.Data.SqlClient.SqlConnection;Use Microsoft.Data.SqlClient</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Fix in bulk, suppress narrowly, and say why</h3>
+    <p>Many rules come with a code fix: the light bulb in Visual Studio. <code>dotnet format analyzers</code> applies those fixes across a whole solution, one rule id at a time if you like. The <a href="#cli">CLI chapter</a> shows the check to run in CI. When a warning is wrong for one spot, silence it there only: <code>#pragma warning disable</code> with a matching <code>restore</code> around the lines, or <code>[SuppressMessage]</code> with a <code>Justification</code> on the member.</p>
+    <p class="why"><b>Why</b>A rule set to <code>none</code> for the whole repo to quiet one line stops catching the next real bug too. A suppression with a reason next to the code tells the reviewer it was a decision. A <code>disable</code> without a <code>restore</code> switches the rule off for the rest of the file without anyone noticing.</p>
+<pre><code>dotnet format analyzers --diagnostics CA2016 --severity warn</code></pre>
+<pre><code class="cs">#pragma warning disable CA1849 // the task finished above, so .Result can't block
+var loan = loadTask.Result;
+#pragma warning restore CA1849
+
+[SuppressMessage("Globalization", "CA1305:Specify IFormatProvider",
+    Justification = "Display only; the request culture is set to en-AU")]
+public string AmountLabel() =&gt; Amount.ToString("C");</code></pre>
+  </article>
+</section>
+
 </main>
 </div>
 
@@ -4941,6 +5650,29 @@ QUIZ['streams'] = [
   { q: 'An import using File.ReadAllText and Split works on a 5 MB test file but runs out of memory on an 800 MB month-end file. What should change?', options: ['Call GC.Collect() after Split', 'Read the file with ReadAllBytes instead', 'Run the import on a background thread', 'Read it line by line with File.ReadLines'], answer: 3, why: 'Whole-file methods hold the entire file in memory, about twice its size as a string, and Split copies it again. Reading line by line keeps only a small buffer and the current line, however big the file is.' },
   { q: 'A nightly CSV export sometimes ends a few hundred lines short, with no error logged. The code creates a StreamWriter and never disposes it. Why are lines missing?', options: ['The last buffered block was never flushed to the file', 'StreamWriter drops lines longer than 4,096 characters', 'The file system truncates files that are still locked', 'WriteLineAsync skips lines when the disk is busy'], answer: 0, why: 'StreamWriter keeps text in a buffer and writes it in blocks. The final block only reaches the file on Flush or Dispose. A using block makes sure that always happens.' },
   { q: 'An upload endpoint saves files to Path.Combine(uploadRoot, file.FileName). What is the main risk?', options: ['Path.Combine is slow for long folder names', 'The file is saved with the wrong encoding', 'A name such as ..\\..\\web.config can write outside the upload folder', 'Uploads larger than 85,000 bytes go to the Large Object Heap'], answer: 2, why: 'The file name comes from the client. Folder parts or a full path in it let the upload escape the folder (path traversal). Save under a name you generate and keep the original only for display.' }
+];
+
+QUIZ['jobs'] = [
+  { q: 'On .NET 8, an exception escapes ExecuteAsync in a BackgroundService. What happens by default?', options: ['The exception is ignored and the loop starts again', 'The service alone is restarted after a short delay', 'The exception is logged and the whole host stops', 'The exception is lost and the app keeps running'], answer: 2, why: 'Since .NET 6 the default is BackgroundServiceExceptionBehavior.StopHost. Catch errors per item inside the loop so one bad item does not take the app down.' },
+  { q: 'Why create a new DI scope for each job inside a hosted service?', options: ['So each job gets a fresh DbContext of its own', 'So scoped services are shared by every job for speed', 'So each job runs on its own dedicated thread', 'So the host can stop the job without a token'], answer: 0, why: 'A hosted service is a singleton. Without a scope per job, one DbContext lives for days, its change tracker grows and it returns stale tracked data.' },
+  { q: 'Jobs are kept in a table and claimed with a lease. The app restarts while job 4 is running. What must job 4 be built for?', options: ['Being skipped for good', 'Running a second time', 'Finishing within 5 seconds', 'Running on one thread only'], answer: 1, why: 'When the lease expires, another pass claims job 4 again. It may already have sent its email, so it must be safe to run twice.' }
+];
+QUIZ['messaging'] = [
+  { q: 'Why must a Service Bus consumer cope with the same message arriving twice?', options: ['Every message is published twice by default for safety', 'The broker copies each message to every consumer instance', 'Dead-lettered messages return to the main queue after a while', 'A message comes back if the consumer fails before completing it'], answer: 3, why: 'Delivery is at least once. A crash, an exception or a lost lock before the message is completed means it is delivered again, even if the work was done.' },
+  { q: 'The API commits a loan approval, then crashes before publishing LoanApproved. What does a transactional outbox change?', options: ['The saved outbox row is sent by a relay after the restart', 'The broker joins the SQL Server transaction and commits with it', 'The API retries the publish inside the same HTTP request', 'SQL Server rolls the loan back because no message was sent'], answer: 0, why: 'The outbox row is written in the same transaction as the business change, so both survive the crash and the relay publishes the message after the restart.' },
+  { q: 'A valuation message fails every time because its XML is malformed. What should happen to it?', options: ['Retry it forever until the provider fixes it', 'Delete it quietly so the queue keeps moving', 'Dead-letter it and alert on that queue', 'Move it to the back of the queue each time'], answer: 2, why: 'Retrying never fixes bad data. In the dead-letter queue it is parked with a reason for someone to fix, and Service Bus never cleans that queue up, so alert on it.' }
+];
+
+QUIZ['validation'] = [
+  { q: 'A form has four mistakes, and the API returns only the first error on each submit. How many submits does the user need?', options: ['One', 'Two', 'Four', 'Five'], answer: 3, why: 'Each of the first four submits reveals one mistake and comes back as a 400. The fifth one succeeds. Returning every error together needs only two.' },
+  { q: 'A colleague renames Loan.Amount to Loan.PrincipalAmount. AutoMapper maps Loan to LoanDto by name, and no test calls AssertConfigurationIsValid. What happens?', options: ['The build fails where the map is declared', 'AutoMapper throws on each request that maps a loan', 'LoanDto.Amount is left at 0 with no error', 'AutoMapper matches the property by its type instead'], answer: 2, why: 'A convention mapper matches names at runtime. With no source called Amount, the destination keeps its default value and nothing fails. A configuration test or hand-written mapping catches the rename.' },
+  { q: 'Where should the rule \u201cloan amount must be $10,000 to $5,000,000\u201d be enforced?', options: ['In the form\u2019s JavaScript, so bad values never reach the server', 'At the API edge, then carried in a type the inner code trusts', 'In every service method and stored procedure that uses it', 'Only in the stored procedure, as the last line of defence'], answer: 1, why: 'Checking once at the edge and keeping the result in a type like LoanAmount gives one source of truth. Client checks can be skipped, and copies in every layer drift apart.' }
+];
+
+QUIZ['analyzers'] = [
+  { q: 'An old repo has 600 analyzer warnings. The team wants new code to stop adding CA2016 and RS0030 problems from today. What should they set?', options: ['WarningsAsErrors with CA2016 and RS0030', 'TreatWarningsAsErrors set to true for the repo', 'AnalysisMode set to All, so CA2016 and RS0030 run', 'Severity none for every rule except CA2016 and RS0030'], answer: 0, why: 'WarningsAsErrors fails the build only for the listed ids, so the old warnings stay warnings while they are fixed. TreatWarningsAsErrors would fail the build on all 600 at once.' },
+  { q: 'An API builds with no warnings, yet one server writes amounts as 1234,50 in an export. Which change would have flagged amount.ToString("F2")?', options: ['Raising CA2016 to warning', 'Setting EnforceCodeStyleInBuild to true', 'Raising CA1305 to warning', 'Adding CA2007 to WarningsAsErrors'], answer: 2, why: 'CA1305 reports calls that have an IFormatProvider overload but don\u2019t use it. It is off by default, so the culture-dependent ToString passed the build.' },
+  { q: 'One line reads .Result on a task already known to be complete, and CA1849 is a warning. What is the best way to quiet it?', options: ['Set CA1849 to none in the repo\u2019s root .editorconfig file', 'Wrap that line in a pragma disable and restore, with a reason', 'Set AnalysisMode to None in that project\u2019s csproj file', 'Add CA1849 to NoWarn in that project\u2019s csproj file'], answer: 1, why: 'A scoped pragma with a reason silences only that line and records the decision. The other options switch the check off for code where it would catch real blocking waits.' }
 ];
 
 // ---- js/app.js ----
@@ -7465,6 +8197,373 @@ function seg(root, attr, onPick) {
   draw(1);
 })();
 
+/* ---------- background jobs: app restarts during a queue of six (v-bj-crash) ---------- */
+(() => {
+  const fig = $('#v-bj-crash');
+  if (!fig) return;
+  const stage = $('.viz-stage', fig), list = $('#bj-jobs'), appEl = $('#bj-app'), storeEl = $('#bj-store'), logEl = $('#bj-log');
+  const doneEl = $('#bj-done'), lostEl = $('#bj-lost'), twiceEl = $('#bj-twice'), verdict = $('#bj-verdict'), btn = $('#bj-play');
+  const JOBS = [
+    ['Poll settlement status', 1041], ['Send valuation request', 1042], ['Generate loan documents', 1043],
+    ['Email broker: approved', 1044], ['Send valuation request', 1045], ['Poll settlement status', 1046]
+  ];
+  const STORE = { mem: 'Jobs kept in process memory', db: 'Jobs kept in dbo.Jobs on SQL Server' };
+  const PILL = { queued: ['', 'queued'], running: ['warn', 'running'], done: ['good', 'done'], lost: ['bad', 'lost'] };
+  const fresh = () => ({ jobs: JOBS.map(() => ({ st: 'queued', att: 0 })), app: 'up', log: [] });
+
+  // each step: wait ms, then change the state
+  function steps(mode) {
+    const S = [];
+    const add = (ms, fn) => S.push({ ms, fn });
+    const start = i => add(450, s => {
+      const j = s.jobs[i];
+      j.st = 'running'; j.att++;
+      s.log.push(['', mode === 'mem' ? `job ${i + 1} started`
+        : j.att > 1 ? `job ${i + 1} lease expired, claimed again (attempt ${j.att})` : `job ${i + 1} claimed (attempt 1)`]);
+    });
+    const finish = i => add(650, s => { s.jobs[i].st = 'done'; s.log.push(['bj-ok', `job ${i + 1} done`]); });
+    for (let i = 0; i < 3; i++) { start(i); finish(i); }
+    start(3);
+    add(700, s => { s.app = 'down'; s.log.push(['bj-bad', '!! app restarts (deploy) while job 4 is running']); });
+    if (mode === 'mem') {
+      add(1000, s => {
+        for (let i = 3; i < 6; i++) s.jobs[i].st = 'lost';
+        s.app = 'up';
+        s.log.push(['bj-bad', 'new process, empty queue: jobs 4, 5 and 6 are gone']);
+        s.log.push(['', 'nothing failed, so nothing was logged']);
+      });
+    } else {
+      add(1000, s => {
+        s.app = 'up';
+        s.log.push(['', 'new process: dbo.Jobs still holds jobs 4, 5 and 6']);
+        s.log.push(['', 'job 4 is still marked Running until its lease expires']);
+      });
+      start(3); finish(3);
+      for (let i = 4; i < 6; i++) { start(i); finish(i); }
+    }
+    return S;
+  }
+
+  function draw(s, mode, final) {
+    list.innerHTML = s.jobs.map((j, i) => {
+      const twice = j.st === 'done' && j.att > 1;
+      const cls = twice ? 'bj-two' : { running: 'bj-run', done: 'bj-ok', lost: 'bj-lost', queued: '' }[j.st];
+      const [pc, pt] = twice ? ['warn', 'done, ran twice'] : PILL[j.st];
+      return `<li class="bj-job ${cls}"><div class="bj-h"><span class="chip c1">${i + 1}</span><span class="bj-loan">loan ${JOBS[i][1]}</span></div><span class="bj-t">${esc(JOBS[i][0])}</span><span class="pill ${pc}">${pt}</span></li>`;
+    }).join('');
+    const up = s.app === 'up';
+    appEl.className = 'pill ' + (up ? 'good' : 'bad');
+    appEl.textContent = up ? 'App running' : 'App restarting';
+    stage.classList.toggle('bj-stage-down', !up);
+    storeEl.textContent = STORE[mode];
+    logEl.innerHTML = s.log.map(([c, t]) => `<div${c ? ` class="${c}"` : ''}>${esc(t)}</div>`).join('');
+    logEl.scrollTop = logEl.scrollHeight;
+    const done = s.jobs.filter(j => j.st === 'done').length;
+    const lost = s.jobs.filter(j => j.st === 'lost').length;
+    const twice = s.jobs.filter(j => j.st === 'done' && j.att > 1).length;
+    doneEl.textContent = done; lostEl.textContent = lost; twiceEl.textContent = twice;
+    if (!final) { verdict.className = 'pill'; verdict.textContent = 'running'; return; }
+    verdict.className = 'pill ' + (lost ? 'bad' : 'warn');
+    verdict.textContent = lost ? `${lost} jobs lost, no error logged` : 'All 6 done, but job 4 ran twice';
+  }
+
+  let mode = 'mem', run = 0;
+  async function play(animate) {
+    const id = ++run, S = steps(mode), s = fresh();
+    if (!animate || RM) { S.forEach(x => x.fn(s)); draw(s, mode, true); return; }
+    draw(s, mode, false);
+    for (const x of S) {
+      await sleep(x.ms);
+      if (id !== run) return;
+      x.fn(s);
+      draw(s, mode, false);
+    }
+    await sleep(300);
+    if (id !== run) return;
+    draw(s, mode, true);
+  }
+  mode = seg(fig, 'm', m => { mode = m; play(false); }) || mode;
+  btn.addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- messaging: two writes vs transactional outbox (v-mq-outbox) ---------- */
+(() => {
+  const fig = $('#v-mq-outbox');
+  if (!fig) return;
+  const list = $('#mq-steps'), verdict = $('#mq-verdict'), btn = $('#mq-play');
+  const F = { loan: $('#mq-loan'), out: $('#mq-out'), q: $('#mq-q'), pubn: $('#mq-pubn'), docs: $('#mq-docs'), inbox: $('#mq-inbox') };
+  const BOX = { db: $('#mq-db'), bus: $('#mq-bus'), con: $('#mq-con') };
+  const B0 = { loan: 'Pending', out: 'not used', q: 'empty', pubn: '0', docs: 'no documents', inbox: 'not used' };
+  // step: [who, chip class, code, note, tone, state change, box to highlight, is the crash]
+  const SC = {
+    save: {
+      verdict: ['bad', 'Row saved, message lost'], marks: { db: 'ok', con: 'bad' },
+      steps: [
+        ['API', 'c1', "BEGIN TRAN;\nUPDATE dbo.Loans SET Status = 'Approved' WHERE Id = 1042;\nCOMMIT;", 'Committed. Loan 1042 is Approved.', 'good', { loan: 'Approved' }, 'db'],
+        ['Crash', 'mq-x', '// the process stops before this line runs:\nawait sender.SendMessageAsync(loanApproved, ct);', 'The publish never happens.', 'bad', {}, 'bus', true],
+        ['API', 'c1', '-- the app restarts', 'Nothing records that a LoanApproved message was due, so nothing sends it.', 'bad', {}, 'bus'],
+        ['Docs', 'c4', '', 'Nothing arrives. Loan 1042 is approved, but its documents are never generated.', 'bad', {}, 'con']
+      ]
+    },
+    pub: {
+      verdict: ['bad', 'Message sent, row rolled back'], marks: { db: 'bad', con: 'bad' },
+      steps: [
+        ['API', 'c1', "BEGIN TRAN;\nUPDATE dbo.Loans SET Status = 'Approved' WHERE Id = 1042;", 'Changed, but not committed yet.', '', { loan: 'Approved (uncommitted)' }, 'db'],
+        ['API', 'c1', 'await sender.SendMessageAsync(loanApproved, ct);', 'LoanApproved for 1042 is on the queue.', '', { q: 'LoanApproved 1042', pubn: '1' }, 'bus'],
+        ['Crash', 'mq-x', '-- the process stops before COMMIT', 'SQL Server rolls back the open transaction. Loan 1042 is Pending again.', 'bad', { loan: 'Pending' }, 'db', true],
+        ['Docs', 'c4', 'receive LoanApproved 1042', 'Generates and sends documents for a loan that was never approved.', 'bad', { q: 'empty', docs: 'sent for a Pending loan' }, 'con']
+      ]
+    },
+    outbox: {
+      verdict: ['good', 'Approved once, documents generated once'], marks: { db: 'ok', bus: 'ok', con: 'ok' },
+      steps: [
+        ['API', 'c1', "BEGIN TRAN;\nUPDATE dbo.Loans SET Status = 'Approved' WHERE Id = 1042;\nINSERT dbo.Outbox (MessageId, Type, Payload)\nVALUES ('7f3a…', 'LoanApproved.v1', '{\"loanId\":1042}');\nCOMMIT;", 'The loan and the message commit together, or neither does.', 'good', { loan: 'Approved', out: '7f3a… unsent', inbox: 'empty' }, 'db'],
+        ['Crash', 'mq-x', '-- the process stops before the relay runs', 'Nothing is lost. The message waits in the Outbox table.', 'warn', {}, 'db', true],
+        ['Relay', 'c2', '-- after the restart: publish unsent row 7f3a…\n-- marking it sent fails, so the next pass publishes it again', 'Published twice. The second pass marks the row as sent.', 'warn', { out: '7f3a… sent', q: '7f3a… ×2', pubn: '2' }, 'bus'],
+        ['Docs', 'c4', "INSERT dbo.Inbox (MessageId) VALUES ('7f3a…');\n-- generate documents, then COMMIT", 'First copy: documents generated, id recorded in the same transaction.', 'good', { q: '7f3a… ×1', docs: 'generated once', inbox: '7f3a…' }, 'con'],
+        ['Docs', 'c4', "INSERT dbo.Inbox (MessageId) VALUES ('7f3a…');\n-- error 2627: duplicate key", 'Second copy: the id is already in the inbox, so it is completed and skipped.', 'good', { q: 'empty' }, 'con']
+      ]
+    }
+  };
+  function stepHtml(s) {
+    const [who, c, code, note, tone, , , crash] = s;
+    return `<li class="mq-step${tone ? ' mq-s-' + tone : ''}${crash ? ' mq-crash' : ''}"><span class="chip ${c}">${who}</span><div class="mq-body">${code ? `<code>${esc(code)}</code>` : ''}<p>${esc(note)}</p></div></li>`;
+  }
+  function setState(st, hot, marks) {
+    Object.keys(F).forEach(k => { F[k].textContent = st[k]; });
+    Object.keys(BOX).forEach(k => {
+      const b = BOX[k];
+      b.classList.toggle('mq-hot', hot === k);
+      b.classList.toggle('mq-ok', !hot && marks[k] === 'ok');
+      b.classList.toggle('mq-bad', !hot && marks[k] === 'bad');
+    });
+  }
+  // the full state after each step
+  function states(sc) { let st = { ...B0 }; return sc.steps.map(s => (st = { ...st, ...s[5] })); }
+
+  let mode = 'save', run = 0;
+  async function play(animate) {
+    const id = ++run, sc = SC[mode], S = states(sc);
+    list.innerHTML = sc.steps.map(stepHtml).join('');
+    const fin = () => {
+      setState(S[S.length - 1], null, sc.marks);
+      verdict.className = 'pill ' + sc.verdict[0];
+      verdict.textContent = sc.verdict[1];
+    };
+    if (!animate || RM) { fin(); return; }
+    const li = $$('.mq-step', list);
+    li.forEach(x => x.classList.add('mq-todo'));
+    setState(B0, null, {});
+    verdict.className = 'pill'; verdict.textContent = 'running';
+    for (let i = 0; i < li.length; i++) {
+      await sleep(i ? 1000 : 350);
+      if (id !== run) return;
+      li.forEach((x, j) => { x.classList.toggle('mq-todo', j > i); x.classList.toggle('mq-now', j === i); });
+      setState(S[i], sc.steps[i][6], {});
+    }
+    await sleep(1000);
+    if (id !== run) return;
+    li.forEach(x => x.classList.remove('mq-now'));
+    fin();
+  }
+  mode = seg(fig, 'm', m => { mode = m; play(false); }) || mode;
+  btn.addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- validation round trips (validation) ---------- */
+(() => {
+  const root = $('#v-vl-rules');
+  if (!root) return;
+  const APPROVED = '2026-03-03';
+  const KEYS = ['amount', 'termMonths', 'settlementDate', 'email'];
+  const inputs = Object.fromEntries(KEYS.map(k => [k, $('#vl-' + k)]));
+  const msgs = Object.fromEntries(KEYS.map(k => [k, $('#vl-m-' + k)]));
+  const logEl = $('#vl-log'), errsEl = $('#vl-errs'), tripsEl = $('#vl-trips'), res = $('#vl-res'), btn = $('#vl-play');
+  const PRESETS = {
+    several: ['45O000', '400', '2026-02-28', 'jo.citizen@example'],
+    blank: ['', '', '', ''],
+    early: ['450000', '360', '2026-03-01', 'jo.citizen@example.com'],
+    email: ['450,000', '300', '2026-03-20', 'jo.citizen.example.com'],
+    ok: ['$450,000', '360', '2026-03-20', 'jo.citizen@example.com']
+  };
+  let mode = 'first', run = 0;
+
+  function realDate(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3], dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+  // one message per field: within a field the first failed rule wins
+  function check(k, raw) {
+    const v = raw.trim();
+    if (k === 'amount') {
+      if (!v) return 'Amount is required.';
+      const s = v.replace(/[$,\s]/g, '');
+      if (!/^\d+(\.\d{1,2})?$/.test(s)) return 'Amount must be a number, such as 450000.';
+      if (+s < 10000 || +s > 5000000) return 'Amount must be $10,000 to $5,000,000.';
+    } else if (k === 'termMonths') {
+      if (!v) return 'Term is required.';
+      if (!/^\d+$/.test(v)) return 'Term must be a whole number of months.';
+      if (+v < 12 || +v > 360) return 'Term must be 12 to 360 months.';
+    } else if (k === 'settlementDate') {
+      if (!v) return 'Settlement date is required.';
+      if (!realDate(v)) return 'Settlement date must be a real date, as YYYY-MM-DD.';
+      if (v <= APPROVED) return 'Settlement date must be after the approval date, ' + APPROVED + '.';
+    } else if (k === 'email') {
+      if (!v) return 'Email is required.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Email must look like name@example.com.';
+    }
+    return null;
+  }
+  function errors() {
+    return KEYS.map(k => ({ k, msg: check(k, inputs[k].value) })).filter(e => e.msg);
+  }
+  // log lines: [css class, text]
+  function trips(errs) {
+    const out = [];
+    let n = 0;
+    if (mode === 'all' && errs.length) {
+      out.push(['vl-bad', `#${++n}  POST /api/applications  →  400  ${errs.length} error${errs.length > 1 ? 's' : ''}`]);
+      errs.forEach(e => out.push(['vl-bad', `      ${e.k}: ${e.msg}`]));
+      out.push(['in', `      user fixes ${errs.length} field${errs.length > 1 ? 's' : ''} in one go`]);
+    } else {
+      errs.forEach(e => {
+        out.push(['vl-bad', `#${++n}  POST /api/applications  →  400  ${e.k}: ${e.msg}`]);
+        out.push(['in', `      user fixes ${e.k}, submits again`]);
+      });
+    }
+    out.push(['vl-ok', `#${++n}  POST /api/applications  →  201 Created`]);
+    return { lines: out, count: n };
+  }
+  function paintFields(errs) {
+    const firstIdx = errs.length ? KEYS.indexOf(errs[0].k) : KEYS.length;
+    KEYS.forEach((k, i) => {
+      const el = msgs[k], j = errs.findIndex(e => e.k === k);
+      let cls = 'vl-ok', text = 'OK';
+      if (mode === 'all' || i < firstIdx) {
+        if (j >= 0) { cls = 'vl-bad'; text = errs[j].msg; }
+      } else if (i === firstIdx) {
+        cls = 'vl-bad'; text = errs[0].msg;
+      } else if (j >= 0) {
+        cls = 'vl-wait'; text = `Not checked yet. The user learns about this on round trip ${j + 1}.`;
+      } else {
+        cls = ''; text = 'Not checked yet.';
+      }
+      el.className = 'vl-msg' + (cls ? ' ' + cls : '');
+      el.textContent = text;
+    });
+  }
+  function summary(errs, count) {
+    errsEl.textContent = errs.length;
+    tripsEl.textContent = count;
+    if (!errs.length) { res.className = 'pill good'; res.textContent = 'Accepted first time'; }
+    else if (count > 2) { res.className = 'pill bad'; res.textContent = `${count - 2} extra round trip${count > 3 ? 's' : ''}`; }
+    else { res.className = 'pill good'; res.textContent = 'Fixed in one go'; }
+  }
+  const line = ([c, t], anim) => `<div class="${c}${anim ? ' pop' : ''}">${esc(t)}</div>`;
+  function render() {
+    ++run;
+    const errs = errors(), t = trips(errs);
+    paintFields(errs);
+    summary(errs, t.count);
+    logEl.innerHTML = t.lines.map(l => line(l, false)).join('');
+  }
+  async function play() {
+    const id = ++run;
+    const errs = errors(), t = trips(errs);
+    paintFields(errs);
+    summary(errs, t.count);
+    logEl.innerHTML = '';
+    for (const l of t.lines) {
+      if (id !== run) return;
+      logEl.insertAdjacentHTML('beforeend', line(l, true));
+      await sleep(l[0] === 'in' ? 320 : 520);
+    }
+  }
+
+  mode = seg(root, 'm', m => { mode = m; render(); }) || mode;
+  KEYS.forEach(k => inputs[k].addEventListener('input', render));
+  $$('#vl-pre button').forEach(b => b.addEventListener('click', () => {
+    const p = PRESETS[b.dataset.p];
+    KEYS.forEach((k, i) => { inputs[k].value = p[i]; });
+    render();
+  }));
+  btn.addEventListener('click', play);
+  render();
+})();
+
+/* ---------- analyzer severity ladder (analyzers) ---------- */
+(() => {
+  const root = $('#v-az-ladder');
+  if (!root) return;
+  const LINES = [
+    { code: 'var now = DateTime.Now;', fix: 'var now = clock.GetUtcNow();', id: 'RS0030', what: 'banned API', sev: { def: 'none', team: 'warning', wae: 'error' } },
+    { code: 'var loan = loadTask.Result;', fix: 'var loan = await loadTask;', id: 'CA1849', what: 'blocking wait in async code', sev: { def: 'none', team: 'warning', wae: 'error' } },
+    { code: 'int order = string.Compare(a.Surname, b.Surname);', fix: 'int order = string.Compare(a.Surname, b.Surname, StringComparison.Ordinal);', id: 'CA1310', what: 'culture-based compare', sev: { def: 'none', team: 'warning', wae: 'warning' } },
+    { code: 'var res = await http.GetAsync(valuationUrl);', fix: 'var res = await http.GetAsync(valuationUrl, ct);', id: 'CA2016', what: 'token not forwarded', sev: { def: 'suggestion', team: 'warning', wae: 'error' } },
+    { code: 'string csv = amount.ToString("F2");', fix: 'string csv = amount.ToString("F2", CultureInfo.InvariantCulture);', id: 'CA1305', what: 'no IFormatProvider', sev: { def: 'none', team: 'warning', wae: 'warning' } },
+    { code: 'catch (HttpRequestException ex) { Log(ex); throw ex; }', fix: 'catch (HttpRequestException ex) { Log(ex); throw; }', id: 'CA2200', what: 'rethrow loses stack trace', sev: { def: 'warning', team: 'warning', wae: 'error' } }
+  ];
+  const EDITORCONFIG = [
+    '# .editorconfig',
+    '[*.{cs,vb}]',
+    'dotnet_diagnostic.CA1849.severity = warning',
+    'dotnet_diagnostic.CA1310.severity = warning',
+    'dotnet_diagnostic.CA2016.severity = warning',
+    'dotnet_diagnostic.CA1305.severity = warning',
+    '',
+    '# BannedSymbols.txt (Microsoft.CodeAnalysis.BannedApiAnalyzers)',
+    'P:System.DateTime.Now;Use TimeProvider'
+  ];
+  const CFG = {
+    def: ['# no .editorconfig rules, no extra analyzer packages', '<AnalysisMode>Default</AnalysisMode>   <!-- what you get when it is not set -->'],
+    team: EDITORCONFIG,
+    wae: EDITORCONFIG.concat(['', '<!-- Directory.Build.props: chosen ids only -->', '<WarningsAsErrors>$(WarningsAsErrors);RS0030;CA1849;CA2016;CA2200</WarningsAsErrors>'])
+  };
+  const PILL = { none: '', suggestion: 'az-sug', warning: 'warn', error: 'bad' };
+  const box = $('#az-lines'), build = $('#az-build'), errEl = $('#az-err'), warnEl = $('#az-warn'), sugEl = $('#az-sug'), cfg = $('#az-cfg');
+  const fixed = LINES.map(() => false);
+  let prof = 'def';
+
+  box.innerHTML = LINES.map((l, i) => `<div class="az-row" data-i="${i}">
+    <code class="az-code"></code>
+    <span class="az-meta"><span class="chip az-id">${l.id}</span><span class="az-what">${esc(l.what)}</span></span>
+    <span class="pill az-sev"></span>
+    <button type="button" class="az-fix" aria-pressed="false">Fix</button>
+  </div>`).join('');
+  const rows = $$('.az-row', box);
+
+  function render(anim) {
+    let e = 0, w = 0, s = 0;
+    rows.forEach((row, i) => {
+      const l = LINES[i], done = fixed[i], sev = done ? 'fixed' : l.sev[prof];
+      $('.az-code', row).innerHTML = hl(done ? l.fix : l.code);
+      const p = $('.az-sev', row);
+      p.className = 'pill az-sev ' + (done ? 'good' : PILL[sev]);
+      if (anim) { void p.offsetWidth; p.classList.add('pop'); p.style.animationDelay = (i * 0.05) + 's'; }
+      p.textContent = sev;
+      row.classList.toggle('az-done', done);
+      const b = $('.az-fix', row);
+      b.setAttribute('aria-pressed', done ? 'true' : 'false');
+      b.textContent = done ? 'Undo' : 'Fix';
+      if (!done) { if (sev === 'error') e++; else if (sev === 'warning') w++; else if (sev === 'suggestion') s++; }
+    });
+    errEl.textContent = e; warnEl.textContent = w; sugEl.textContent = s;
+    if (e) { build.className = 'pill bad'; build.textContent = `Build failed · ${e} error${e > 1 ? 's' : ''}`; }
+    else if (w) { build.className = 'pill warn'; build.textContent = `Build succeeded · ${w} warning${w > 1 ? 's' : ''}`; }
+    else { build.className = 'pill good'; build.textContent = 'Build succeeded · clean'; }
+    cfg.textContent = CFG[prof].join('\n');
+  }
+
+  prof = seg(root, 'm', m => { prof = m; render(true); }) || prof;
+  rows.forEach((row, i) => $('.az-fix', row).addEventListener('click', () => { fixed[i] = !fixed[i]; render(false); }));
+  $('#az-reset').addEventListener('click', () => { fixed.fill(false); render(true); });
+  render(false);
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -7743,6 +8842,21 @@ function seg(root, attr, onPick) {
     ['buffer', /\bbuffers?\b/i, 'A block of memory that holds data on its way in or out, so it can be read or written in chunks instead of a byte at a time.'],
     ['flush', /\bflush(?:es|ed|ing)?\b/i, 'Write out whatever is waiting in a buffer, so it actually reaches the file or the network.'],
     ['path traversal', /\bpath traversal\b/i, 'An attack that puts ..\\ or a full path in a file name to reach files outside the folder the app meant to use.'],
+    ['hosted service', /\bhosted services?\b/i, 'A class the .NET host starts when the app starts and stops when the app stops, used for work that runs in the background. BackgroundService is the usual base class.'],
+    ['app pool recycle', /\bapp pool recycles?\b/i, 'IIS restarting the worker process that runs a web app, on a schedule or after a change. Anything held only in that process’s memory is lost.'],
+    ['lease', /\bleases?\b/i, 'A claim on a job that expires at a set time. If the worker holding it dies, the claim runs out and another worker can take the job.'],
+    ['distributed lock', /\bdistributed locks?\b/i, 'A lock held somewhere every server can see, such as the database, so only one server at a time runs a piece of work.'],
+    ['message broker', /\bmessage brokers?\b/i, 'A separate server, such as Azure Service Bus or RabbitMQ, that stores messages from senders until consumers take and process them.'],
+    ['at least once', /\bat[- ]least[- ]once\b/i, 'A delivery promise: every message arrives, but some may arrive more than once, so the consumer has to cope with duplicates.'],
+    ['peek-lock', /\bpeek-lock\b/i, 'A way of receiving where the message is hidden from other consumers while you work on it, and removed only when you complete it. If you don’t, it comes back.'],
+    ['poison message', /\bpoison messages?\b/i, 'A message that fails every time it is processed, for example because its content is malformed. Retrying it never helps.'],
+    ['dead-letter queue', /\bdead-letter queues?\b/i, 'A side queue where the broker parks messages that could not be processed or delivered, so people can inspect, fix and resubmit them.'],
+    ['value object', /\bvalue objects?\b/i, 'A small type defined only by its value, such as an amount or an email address, that checks the value when it is created.'],
+    ['cross-field rule', /\bcross-field\b/i, 'A validation rule that compares two or more fields, such as a settlement date that must be after the approval date.'],
+    ['fail fast', /\bfail(?:s|ing)? fast\b/i, 'Giving up straight away with a clear error, instead of carrying on or waiting. In validation it means stopping at the first failed rule.'],
+    ['Roslyn', /\bRoslyn\b/, 'The C# and VB.NET compiler platform. Analyzers plug into it and read your code while it compiles.'],
+    ['code fix', /\bcode fix(?:es)?\b/i, 'An automatic edit an analyzer offers for its own warning, shown under the light bulb in Visual Studio.'],
+    ['documentation ID', /\bdocumentation IDs?\b/i, 'A text name for one type or member, with a prefix for its kind: T: for a type, M: for a method, P: for a property.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));

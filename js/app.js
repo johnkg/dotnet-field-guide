@@ -2519,6 +2519,373 @@ function seg(root, attr, onPick) {
   draw(1);
 })();
 
+/* ---------- background jobs: app restarts during a queue of six (v-bj-crash) ---------- */
+(() => {
+  const fig = $('#v-bj-crash');
+  if (!fig) return;
+  const stage = $('.viz-stage', fig), list = $('#bj-jobs'), appEl = $('#bj-app'), storeEl = $('#bj-store'), logEl = $('#bj-log');
+  const doneEl = $('#bj-done'), lostEl = $('#bj-lost'), twiceEl = $('#bj-twice'), verdict = $('#bj-verdict'), btn = $('#bj-play');
+  const JOBS = [
+    ['Poll settlement status', 1041], ['Send valuation request', 1042], ['Generate loan documents', 1043],
+    ['Email broker: approved', 1044], ['Send valuation request', 1045], ['Poll settlement status', 1046]
+  ];
+  const STORE = { mem: 'Jobs kept in process memory', db: 'Jobs kept in dbo.Jobs on SQL Server' };
+  const PILL = { queued: ['', 'queued'], running: ['warn', 'running'], done: ['good', 'done'], lost: ['bad', 'lost'] };
+  const fresh = () => ({ jobs: JOBS.map(() => ({ st: 'queued', att: 0 })), app: 'up', log: [] });
+
+  // each step: wait ms, then change the state
+  function steps(mode) {
+    const S = [];
+    const add = (ms, fn) => S.push({ ms, fn });
+    const start = i => add(450, s => {
+      const j = s.jobs[i];
+      j.st = 'running'; j.att++;
+      s.log.push(['', mode === 'mem' ? `job ${i + 1} started`
+        : j.att > 1 ? `job ${i + 1} lease expired, claimed again (attempt ${j.att})` : `job ${i + 1} claimed (attempt 1)`]);
+    });
+    const finish = i => add(650, s => { s.jobs[i].st = 'done'; s.log.push(['bj-ok', `job ${i + 1} done`]); });
+    for (let i = 0; i < 3; i++) { start(i); finish(i); }
+    start(3);
+    add(700, s => { s.app = 'down'; s.log.push(['bj-bad', '!! app restarts (deploy) while job 4 is running']); });
+    if (mode === 'mem') {
+      add(1000, s => {
+        for (let i = 3; i < 6; i++) s.jobs[i].st = 'lost';
+        s.app = 'up';
+        s.log.push(['bj-bad', 'new process, empty queue: jobs 4, 5 and 6 are gone']);
+        s.log.push(['', 'nothing failed, so nothing was logged']);
+      });
+    } else {
+      add(1000, s => {
+        s.app = 'up';
+        s.log.push(['', 'new process: dbo.Jobs still holds jobs 4, 5 and 6']);
+        s.log.push(['', 'job 4 is still marked Running until its lease expires']);
+      });
+      start(3); finish(3);
+      for (let i = 4; i < 6; i++) { start(i); finish(i); }
+    }
+    return S;
+  }
+
+  function draw(s, mode, final) {
+    list.innerHTML = s.jobs.map((j, i) => {
+      const twice = j.st === 'done' && j.att > 1;
+      const cls = twice ? 'bj-two' : { running: 'bj-run', done: 'bj-ok', lost: 'bj-lost', queued: '' }[j.st];
+      const [pc, pt] = twice ? ['warn', 'done, ran twice'] : PILL[j.st];
+      return `<li class="bj-job ${cls}"><div class="bj-h"><span class="chip c1">${i + 1}</span><span class="bj-loan">loan ${JOBS[i][1]}</span></div><span class="bj-t">${esc(JOBS[i][0])}</span><span class="pill ${pc}">${pt}</span></li>`;
+    }).join('');
+    const up = s.app === 'up';
+    appEl.className = 'pill ' + (up ? 'good' : 'bad');
+    appEl.textContent = up ? 'App running' : 'App restarting';
+    stage.classList.toggle('bj-stage-down', !up);
+    storeEl.textContent = STORE[mode];
+    logEl.innerHTML = s.log.map(([c, t]) => `<div${c ? ` class="${c}"` : ''}>${esc(t)}</div>`).join('');
+    logEl.scrollTop = logEl.scrollHeight;
+    const done = s.jobs.filter(j => j.st === 'done').length;
+    const lost = s.jobs.filter(j => j.st === 'lost').length;
+    const twice = s.jobs.filter(j => j.st === 'done' && j.att > 1).length;
+    doneEl.textContent = done; lostEl.textContent = lost; twiceEl.textContent = twice;
+    if (!final) { verdict.className = 'pill'; verdict.textContent = 'running'; return; }
+    verdict.className = 'pill ' + (lost ? 'bad' : 'warn');
+    verdict.textContent = lost ? `${lost} jobs lost, no error logged` : 'All 6 done, but job 4 ran twice';
+  }
+
+  let mode = 'mem', run = 0;
+  async function play(animate) {
+    const id = ++run, S = steps(mode), s = fresh();
+    if (!animate || RM) { S.forEach(x => x.fn(s)); draw(s, mode, true); return; }
+    draw(s, mode, false);
+    for (const x of S) {
+      await sleep(x.ms);
+      if (id !== run) return;
+      x.fn(s);
+      draw(s, mode, false);
+    }
+    await sleep(300);
+    if (id !== run) return;
+    draw(s, mode, true);
+  }
+  mode = seg(fig, 'm', m => { mode = m; play(false); }) || mode;
+  btn.addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- messaging: two writes vs transactional outbox (v-mq-outbox) ---------- */
+(() => {
+  const fig = $('#v-mq-outbox');
+  if (!fig) return;
+  const list = $('#mq-steps'), verdict = $('#mq-verdict'), btn = $('#mq-play');
+  const F = { loan: $('#mq-loan'), out: $('#mq-out'), q: $('#mq-q'), pubn: $('#mq-pubn'), docs: $('#mq-docs'), inbox: $('#mq-inbox') };
+  const BOX = { db: $('#mq-db'), bus: $('#mq-bus'), con: $('#mq-con') };
+  const B0 = { loan: 'Pending', out: 'not used', q: 'empty', pubn: '0', docs: 'no documents', inbox: 'not used' };
+  // step: [who, chip class, code, note, tone, state change, box to highlight, is the crash]
+  const SC = {
+    save: {
+      verdict: ['bad', 'Row saved, message lost'], marks: { db: 'ok', con: 'bad' },
+      steps: [
+        ['API', 'c1', "BEGIN TRAN;\nUPDATE dbo.Loans SET Status = 'Approved' WHERE Id = 1042;\nCOMMIT;", 'Committed. Loan 1042 is Approved.', 'good', { loan: 'Approved' }, 'db'],
+        ['Crash', 'mq-x', '// the process stops before this line runs:\nawait sender.SendMessageAsync(loanApproved, ct);', 'The publish never happens.', 'bad', {}, 'bus', true],
+        ['API', 'c1', '-- the app restarts', 'Nothing records that a LoanApproved message was due, so nothing sends it.', 'bad', {}, 'bus'],
+        ['Docs', 'c4', '', 'Nothing arrives. Loan 1042 is approved, but its documents are never generated.', 'bad', {}, 'con']
+      ]
+    },
+    pub: {
+      verdict: ['bad', 'Message sent, row rolled back'], marks: { db: 'bad', con: 'bad' },
+      steps: [
+        ['API', 'c1', "BEGIN TRAN;\nUPDATE dbo.Loans SET Status = 'Approved' WHERE Id = 1042;", 'Changed, but not committed yet.', '', { loan: 'Approved (uncommitted)' }, 'db'],
+        ['API', 'c1', 'await sender.SendMessageAsync(loanApproved, ct);', 'LoanApproved for 1042 is on the queue.', '', { q: 'LoanApproved 1042', pubn: '1' }, 'bus'],
+        ['Crash', 'mq-x', '-- the process stops before COMMIT', 'SQL Server rolls back the open transaction. Loan 1042 is Pending again.', 'bad', { loan: 'Pending' }, 'db', true],
+        ['Docs', 'c4', 'receive LoanApproved 1042', 'Generates and sends documents for a loan that was never approved.', 'bad', { q: 'empty', docs: 'sent for a Pending loan' }, 'con']
+      ]
+    },
+    outbox: {
+      verdict: ['good', 'Approved once, documents generated once'], marks: { db: 'ok', bus: 'ok', con: 'ok' },
+      steps: [
+        ['API', 'c1', "BEGIN TRAN;\nUPDATE dbo.Loans SET Status = 'Approved' WHERE Id = 1042;\nINSERT dbo.Outbox (MessageId, Type, Payload)\nVALUES ('7f3a…', 'LoanApproved.v1', '{\"loanId\":1042}');\nCOMMIT;", 'The loan and the message commit together, or neither does.', 'good', { loan: 'Approved', out: '7f3a… unsent', inbox: 'empty' }, 'db'],
+        ['Crash', 'mq-x', '-- the process stops before the relay runs', 'Nothing is lost. The message waits in the Outbox table.', 'warn', {}, 'db', true],
+        ['Relay', 'c2', '-- after the restart: publish unsent row 7f3a…\n-- marking it sent fails, so the next pass publishes it again', 'Published twice. The second pass marks the row as sent.', 'warn', { out: '7f3a… sent', q: '7f3a… ×2', pubn: '2' }, 'bus'],
+        ['Docs', 'c4', "INSERT dbo.Inbox (MessageId) VALUES ('7f3a…');\n-- generate documents, then COMMIT", 'First copy: documents generated, id recorded in the same transaction.', 'good', { q: '7f3a… ×1', docs: 'generated once', inbox: '7f3a…' }, 'con'],
+        ['Docs', 'c4', "INSERT dbo.Inbox (MessageId) VALUES ('7f3a…');\n-- error 2627: duplicate key", 'Second copy: the id is already in the inbox, so it is completed and skipped.', 'good', { q: 'empty' }, 'con']
+      ]
+    }
+  };
+  function stepHtml(s) {
+    const [who, c, code, note, tone, , , crash] = s;
+    return `<li class="mq-step${tone ? ' mq-s-' + tone : ''}${crash ? ' mq-crash' : ''}"><span class="chip ${c}">${who}</span><div class="mq-body">${code ? `<code>${esc(code)}</code>` : ''}<p>${esc(note)}</p></div></li>`;
+  }
+  function setState(st, hot, marks) {
+    Object.keys(F).forEach(k => { F[k].textContent = st[k]; });
+    Object.keys(BOX).forEach(k => {
+      const b = BOX[k];
+      b.classList.toggle('mq-hot', hot === k);
+      b.classList.toggle('mq-ok', !hot && marks[k] === 'ok');
+      b.classList.toggle('mq-bad', !hot && marks[k] === 'bad');
+    });
+  }
+  // the full state after each step
+  function states(sc) { let st = { ...B0 }; return sc.steps.map(s => (st = { ...st, ...s[5] })); }
+
+  let mode = 'save', run = 0;
+  async function play(animate) {
+    const id = ++run, sc = SC[mode], S = states(sc);
+    list.innerHTML = sc.steps.map(stepHtml).join('');
+    const fin = () => {
+      setState(S[S.length - 1], null, sc.marks);
+      verdict.className = 'pill ' + sc.verdict[0];
+      verdict.textContent = sc.verdict[1];
+    };
+    if (!animate || RM) { fin(); return; }
+    const li = $$('.mq-step', list);
+    li.forEach(x => x.classList.add('mq-todo'));
+    setState(B0, null, {});
+    verdict.className = 'pill'; verdict.textContent = 'running';
+    for (let i = 0; i < li.length; i++) {
+      await sleep(i ? 1000 : 350);
+      if (id !== run) return;
+      li.forEach((x, j) => { x.classList.toggle('mq-todo', j > i); x.classList.toggle('mq-now', j === i); });
+      setState(S[i], sc.steps[i][6], {});
+    }
+    await sleep(1000);
+    if (id !== run) return;
+    li.forEach(x => x.classList.remove('mq-now'));
+    fin();
+  }
+  mode = seg(fig, 'm', m => { mode = m; play(false); }) || mode;
+  btn.addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- validation round trips (validation) ---------- */
+(() => {
+  const root = $('#v-vl-rules');
+  if (!root) return;
+  const APPROVED = '2026-03-03';
+  const KEYS = ['amount', 'termMonths', 'settlementDate', 'email'];
+  const inputs = Object.fromEntries(KEYS.map(k => [k, $('#vl-' + k)]));
+  const msgs = Object.fromEntries(KEYS.map(k => [k, $('#vl-m-' + k)]));
+  const logEl = $('#vl-log'), errsEl = $('#vl-errs'), tripsEl = $('#vl-trips'), res = $('#vl-res'), btn = $('#vl-play');
+  const PRESETS = {
+    several: ['45O000', '400', '2026-02-28', 'jo.citizen@example'],
+    blank: ['', '', '', ''],
+    early: ['450000', '360', '2026-03-01', 'jo.citizen@example.com'],
+    email: ['450,000', '300', '2026-03-20', 'jo.citizen.example.com'],
+    ok: ['$450,000', '360', '2026-03-20', 'jo.citizen@example.com']
+  };
+  let mode = 'first', run = 0;
+
+  function realDate(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3], dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+  // one message per field: within a field the first failed rule wins
+  function check(k, raw) {
+    const v = raw.trim();
+    if (k === 'amount') {
+      if (!v) return 'Amount is required.';
+      const s = v.replace(/[$,\s]/g, '');
+      if (!/^\d+(\.\d{1,2})?$/.test(s)) return 'Amount must be a number, such as 450000.';
+      if (+s < 10000 || +s > 5000000) return 'Amount must be $10,000 to $5,000,000.';
+    } else if (k === 'termMonths') {
+      if (!v) return 'Term is required.';
+      if (!/^\d+$/.test(v)) return 'Term must be a whole number of months.';
+      if (+v < 12 || +v > 360) return 'Term must be 12 to 360 months.';
+    } else if (k === 'settlementDate') {
+      if (!v) return 'Settlement date is required.';
+      if (!realDate(v)) return 'Settlement date must be a real date, as YYYY-MM-DD.';
+      if (v <= APPROVED) return 'Settlement date must be after the approval date, ' + APPROVED + '.';
+    } else if (k === 'email') {
+      if (!v) return 'Email is required.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Email must look like name@example.com.';
+    }
+    return null;
+  }
+  function errors() {
+    return KEYS.map(k => ({ k, msg: check(k, inputs[k].value) })).filter(e => e.msg);
+  }
+  // log lines: [css class, text]
+  function trips(errs) {
+    const out = [];
+    let n = 0;
+    if (mode === 'all' && errs.length) {
+      out.push(['vl-bad', `#${++n}  POST /api/applications  →  400  ${errs.length} error${errs.length > 1 ? 's' : ''}`]);
+      errs.forEach(e => out.push(['vl-bad', `      ${e.k}: ${e.msg}`]));
+      out.push(['in', `      user fixes ${errs.length} field${errs.length > 1 ? 's' : ''} in one go`]);
+    } else {
+      errs.forEach(e => {
+        out.push(['vl-bad', `#${++n}  POST /api/applications  →  400  ${e.k}: ${e.msg}`]);
+        out.push(['in', `      user fixes ${e.k}, submits again`]);
+      });
+    }
+    out.push(['vl-ok', `#${++n}  POST /api/applications  →  201 Created`]);
+    return { lines: out, count: n };
+  }
+  function paintFields(errs) {
+    const firstIdx = errs.length ? KEYS.indexOf(errs[0].k) : KEYS.length;
+    KEYS.forEach((k, i) => {
+      const el = msgs[k], j = errs.findIndex(e => e.k === k);
+      let cls = 'vl-ok', text = 'OK';
+      if (mode === 'all' || i < firstIdx) {
+        if (j >= 0) { cls = 'vl-bad'; text = errs[j].msg; }
+      } else if (i === firstIdx) {
+        cls = 'vl-bad'; text = errs[0].msg;
+      } else if (j >= 0) {
+        cls = 'vl-wait'; text = `Not checked yet. The user learns about this on round trip ${j + 1}.`;
+      } else {
+        cls = ''; text = 'Not checked yet.';
+      }
+      el.className = 'vl-msg' + (cls ? ' ' + cls : '');
+      el.textContent = text;
+    });
+  }
+  function summary(errs, count) {
+    errsEl.textContent = errs.length;
+    tripsEl.textContent = count;
+    if (!errs.length) { res.className = 'pill good'; res.textContent = 'Accepted first time'; }
+    else if (count > 2) { res.className = 'pill bad'; res.textContent = `${count - 2} extra round trip${count > 3 ? 's' : ''}`; }
+    else { res.className = 'pill good'; res.textContent = 'Fixed in one go'; }
+  }
+  const line = ([c, t], anim) => `<div class="${c}${anim ? ' pop' : ''}">${esc(t)}</div>`;
+  function render() {
+    ++run;
+    const errs = errors(), t = trips(errs);
+    paintFields(errs);
+    summary(errs, t.count);
+    logEl.innerHTML = t.lines.map(l => line(l, false)).join('');
+  }
+  async function play() {
+    const id = ++run;
+    const errs = errors(), t = trips(errs);
+    paintFields(errs);
+    summary(errs, t.count);
+    logEl.innerHTML = '';
+    for (const l of t.lines) {
+      if (id !== run) return;
+      logEl.insertAdjacentHTML('beforeend', line(l, true));
+      await sleep(l[0] === 'in' ? 320 : 520);
+    }
+  }
+
+  mode = seg(root, 'm', m => { mode = m; render(); }) || mode;
+  KEYS.forEach(k => inputs[k].addEventListener('input', render));
+  $$('#vl-pre button').forEach(b => b.addEventListener('click', () => {
+    const p = PRESETS[b.dataset.p];
+    KEYS.forEach((k, i) => { inputs[k].value = p[i]; });
+    render();
+  }));
+  btn.addEventListener('click', play);
+  render();
+})();
+
+/* ---------- analyzer severity ladder (analyzers) ---------- */
+(() => {
+  const root = $('#v-az-ladder');
+  if (!root) return;
+  const LINES = [
+    { code: 'var now = DateTime.Now;', fix: 'var now = clock.GetUtcNow();', id: 'RS0030', what: 'banned API', sev: { def: 'none', team: 'warning', wae: 'error' } },
+    { code: 'var loan = loadTask.Result;', fix: 'var loan = await loadTask;', id: 'CA1849', what: 'blocking wait in async code', sev: { def: 'none', team: 'warning', wae: 'error' } },
+    { code: 'int order = string.Compare(a.Surname, b.Surname);', fix: 'int order = string.Compare(a.Surname, b.Surname, StringComparison.Ordinal);', id: 'CA1310', what: 'culture-based compare', sev: { def: 'none', team: 'warning', wae: 'warning' } },
+    { code: 'var res = await http.GetAsync(valuationUrl);', fix: 'var res = await http.GetAsync(valuationUrl, ct);', id: 'CA2016', what: 'token not forwarded', sev: { def: 'suggestion', team: 'warning', wae: 'error' } },
+    { code: 'string csv = amount.ToString("F2");', fix: 'string csv = amount.ToString("F2", CultureInfo.InvariantCulture);', id: 'CA1305', what: 'no IFormatProvider', sev: { def: 'none', team: 'warning', wae: 'warning' } },
+    { code: 'catch (HttpRequestException ex) { Log(ex); throw ex; }', fix: 'catch (HttpRequestException ex) { Log(ex); throw; }', id: 'CA2200', what: 'rethrow loses stack trace', sev: { def: 'warning', team: 'warning', wae: 'error' } }
+  ];
+  const EDITORCONFIG = [
+    '# .editorconfig',
+    '[*.{cs,vb}]',
+    'dotnet_diagnostic.CA1849.severity = warning',
+    'dotnet_diagnostic.CA1310.severity = warning',
+    'dotnet_diagnostic.CA2016.severity = warning',
+    'dotnet_diagnostic.CA1305.severity = warning',
+    '',
+    '# BannedSymbols.txt (Microsoft.CodeAnalysis.BannedApiAnalyzers)',
+    'P:System.DateTime.Now;Use TimeProvider'
+  ];
+  const CFG = {
+    def: ['# no .editorconfig rules, no extra analyzer packages', '<AnalysisMode>Default</AnalysisMode>   <!-- what you get when it is not set -->'],
+    team: EDITORCONFIG,
+    wae: EDITORCONFIG.concat(['', '<!-- Directory.Build.props: chosen ids only -->', '<WarningsAsErrors>$(WarningsAsErrors);RS0030;CA1849;CA2016;CA2200</WarningsAsErrors>'])
+  };
+  const PILL = { none: '', suggestion: 'az-sug', warning: 'warn', error: 'bad' };
+  const box = $('#az-lines'), build = $('#az-build'), errEl = $('#az-err'), warnEl = $('#az-warn'), sugEl = $('#az-sug'), cfg = $('#az-cfg');
+  const fixed = LINES.map(() => false);
+  let prof = 'def';
+
+  box.innerHTML = LINES.map((l, i) => `<div class="az-row" data-i="${i}">
+    <code class="az-code"></code>
+    <span class="az-meta"><span class="chip az-id">${l.id}</span><span class="az-what">${esc(l.what)}</span></span>
+    <span class="pill az-sev"></span>
+    <button type="button" class="az-fix" aria-pressed="false">Fix</button>
+  </div>`).join('');
+  const rows = $$('.az-row', box);
+
+  function render(anim) {
+    let e = 0, w = 0, s = 0;
+    rows.forEach((row, i) => {
+      const l = LINES[i], done = fixed[i], sev = done ? 'fixed' : l.sev[prof];
+      $('.az-code', row).innerHTML = hl(done ? l.fix : l.code);
+      const p = $('.az-sev', row);
+      p.className = 'pill az-sev ' + (done ? 'good' : PILL[sev]);
+      if (anim) { void p.offsetWidth; p.classList.add('pop'); p.style.animationDelay = (i * 0.05) + 's'; }
+      p.textContent = sev;
+      row.classList.toggle('az-done', done);
+      const b = $('.az-fix', row);
+      b.setAttribute('aria-pressed', done ? 'true' : 'false');
+      b.textContent = done ? 'Undo' : 'Fix';
+      if (!done) { if (sev === 'error') e++; else if (sev === 'warning') w++; else if (sev === 'suggestion') s++; }
+    });
+    errEl.textContent = e; warnEl.textContent = w; sugEl.textContent = s;
+    if (e) { build.className = 'pill bad'; build.textContent = `Build failed · ${e} error${e > 1 ? 's' : ''}`; }
+    else if (w) { build.className = 'pill warn'; build.textContent = `Build succeeded · ${w} warning${w > 1 ? 's' : ''}`; }
+    else { build.className = 'pill good'; build.textContent = 'Build succeeded · clean'; }
+    cfg.textContent = CFG[prof].join('\n');
+  }
+
+  prof = seg(root, 'm', m => { prof = m; render(true); }) || prof;
+  rows.forEach((row, i) => $('.az-fix', row).addEventListener('click', () => { fixed[i] = !fixed[i]; render(false); }));
+  $('#az-reset').addEventListener('click', () => { fixed.fill(false); render(true); });
+  render(false);
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -2797,6 +3164,21 @@ function seg(root, attr, onPick) {
     ['buffer', /\bbuffers?\b/i, 'A block of memory that holds data on its way in or out, so it can be read or written in chunks instead of a byte at a time.'],
     ['flush', /\bflush(?:es|ed|ing)?\b/i, 'Write out whatever is waiting in a buffer, so it actually reaches the file or the network.'],
     ['path traversal', /\bpath traversal\b/i, 'An attack that puts ..\\ or a full path in a file name to reach files outside the folder the app meant to use.'],
+    ['hosted service', /\bhosted services?\b/i, 'A class the .NET host starts when the app starts and stops when the app stops, used for work that runs in the background. BackgroundService is the usual base class.'],
+    ['app pool recycle', /\bapp pool recycles?\b/i, 'IIS restarting the worker process that runs a web app, on a schedule or after a change. Anything held only in that process’s memory is lost.'],
+    ['lease', /\bleases?\b/i, 'A claim on a job that expires at a set time. If the worker holding it dies, the claim runs out and another worker can take the job.'],
+    ['distributed lock', /\bdistributed locks?\b/i, 'A lock held somewhere every server can see, such as the database, so only one server at a time runs a piece of work.'],
+    ['message broker', /\bmessage brokers?\b/i, 'A separate server, such as Azure Service Bus or RabbitMQ, that stores messages from senders until consumers take and process them.'],
+    ['at least once', /\bat[- ]least[- ]once\b/i, 'A delivery promise: every message arrives, but some may arrive more than once, so the consumer has to cope with duplicates.'],
+    ['peek-lock', /\bpeek-lock\b/i, 'A way of receiving where the message is hidden from other consumers while you work on it, and removed only when you complete it. If you don’t, it comes back.'],
+    ['poison message', /\bpoison messages?\b/i, 'A message that fails every time it is processed, for example because its content is malformed. Retrying it never helps.'],
+    ['dead-letter queue', /\bdead-letter queues?\b/i, 'A side queue where the broker parks messages that could not be processed or delivered, so people can inspect, fix and resubmit them.'],
+    ['value object', /\bvalue objects?\b/i, 'A small type defined only by its value, such as an amount or an email address, that checks the value when it is created.'],
+    ['cross-field rule', /\bcross-field\b/i, 'A validation rule that compares two or more fields, such as a settlement date that must be after the approval date.'],
+    ['fail fast', /\bfail(?:s|ing)? fast\b/i, 'Giving up straight away with a clear error, instead of carrying on or waiting. In validation it means stopping at the first failed rule.'],
+    ['Roslyn', /\bRoslyn\b/, 'The C# and VB.NET compiler platform. Analyzers plug into it and read your code while it compiles.'],
+    ['code fix', /\bcode fix(?:es)?\b/i, 'An automatic edit an analyzer offers for its own warning, shown under the light bulb in Visual Studio.'],
+    ['documentation ID', /\bdocumentation IDs?\b/i, 'A text name for one type or member, with a prefix for its kind: T: for a type, M: for a method, P: for a property.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));
