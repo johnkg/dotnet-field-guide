@@ -21,10 +21,10 @@ Published copy: https://claude.ai/artifact/18eZoTTXh1uZUREK398YQG (private artif
 
 | File | Holds |
 |---|---|
-| `index.html` | All content: hero, sticky chapter nav (search button + 6 groups: Intermediate, Advanced, Reliability, Web APIs, Your stack, Toolbox), 38 `<section class="sec">` chapters, each tip an `<article class="tip">` |
+| `index.html` | All content: hero, sticky chapter nav (search button + 6 groups: Intermediate, Advanced, Reliability, Web APIs, Your stack, Toolbox), 40 `<section class="sec">` chapters, each tip an `<article class="tip">` |
 | `css/styles.css` | Base reset, theme tokens (light + dark), layout, one CSS block per live model, search overlay, glossary tooltip, study bar, quiz |
 | `js/quizzes.js` | `QUIZ['<section id>'] = [{ q, options[4], answer, why }]`, 3 questions per chapter. Loaded before `app.js` |
-| `js/app.js` | One IIFE: C#/VB/XML/SQL highlighters, copy buttons, `seg()` toggle helper, one block per live model, learning tools (tip ids, learned, level filter, links, quizzes), glossary (`TERMS`, exposed as `window.DFG_TERMS`), search, study tools (review quiz, glossary page, cheat sheet, backup), nav highlight |
+| `js/app.js` | One IIFE: C#/VB/XML/SQL highlighters, copy buttons, `seg()` toggle helper, one block per live model, learning tools (tip ids, learned, level filter, links, quizzes), glossary (`TERMS`, exposed as `window.DFG_TERMS`), search, study tools (start-here path, review quiz, spaced review, flashcards, glossary page, cheat sheet, backup, what's new badges), j/k/l keys, nav highlight |
 | `tools/build-artifact.js` | Inlines css + js into one file for the claude.ai artifact |
 
 No build step, no dependencies. Only external resource is Google Fonts (with system fallbacks).
@@ -40,10 +40,12 @@ Open `index.html` directly in a browser.
   The first use per chapter gets a dotted underline + tooltip automatically.
 - Every tip needs an `<h3>`: search, "Mark learned" and copy-link use it to build the tip id
   (`tip-<section>-<title slug>`). Renaming a tip changes its id, which resets its learned state and breaks shared links.
-- Every chapter gets 3 quiz questions in `js/quizzes.js`, each with a `why`. Vary the correct index.
+- Every chapter gets 3 quiz questions in `js/quizzes.js`, each with a `why`. Vary the correct index. Exception: `plumbing` has 4 (TryAdd). Add new questions at the end of an array: spaced review keys are `sec:index`.
 - Chapter badge (`lvl int` / `lvl adv` / `lvl tool`) drives the level filter; Toolbox chapters always show.
-- Learner state lives in `localStorage` keys `dfg.learned`, `dfg.quiz`, `dfg.level`, `dfg.hideLearned` (per browser only).
+- Learner state lives in `localStorage` keys `dfg.learned`, `dfg.quiz`, `dfg.level`, `dfg.hideLearned`, `dfg.due` (spaced review: `{"sec:i": {step, at}}`), `dfg.seen` (chapter ids already seen, for New badges) (per browser only).
+  Backup covers `learned` + `quiz` only. Quiz answers fire `dfg:answer` (`{key, ok}`), which spaced review listens to.
   The Backup tool exports/imports `learned` + `quiz` as JSON (`app: 'dotnet-field-guide'`), then fires `dfg:restore` so the page repaints.
+- New chapters get a New badge automatically once `dfg.seen` exists. `LATEST` in the study-tools block only seeds browsers that predate the badges; leave it alone.
 - Study tools read the page itself: the cheat sheet takes each tip's `<h3>` and the first sentence of its Why,
   and the review quiz uses `QUIZ`. New chapters need no extra wiring.
 - Prefix ids and CSS classes of a new live model with the chapter's short prefix (e.g. `ex-`, `mw-`) to avoid clashes.

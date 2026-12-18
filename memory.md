@@ -36,10 +36,12 @@ Format:
 
 ## Reliability
 - Added Exceptions, Memory & GC, Testing chapters with 4 live models.
+- Added Messaging & the outbox chapter (dual-write vs outbox model, dead-letter queue).
 
 ## Web APIs
 - Added Middleware pipeline, Caching, Configuration layers, Observability chapters with 5 live models.
 - Added Security & auth (CSRF/antiforgery model) and API design (offset vs keyset paging model) chapters.
+- Added Background jobs chapter (crash/restart model, persisted jobs with leases).
 
 ## Your stack
 - Added Framework → modern .NET, JSON & XML, Regex safety chapters; moved VB.NET notes into this nav group.
@@ -49,9 +51,13 @@ Format:
 - Glossary tooltips (TERMS) and Ctrl+K / "/" search.
 - Quiz per chapter (3 questions with why), Mark learned + progress, level filter, hide learned, copy-link and deep links per tip.
 - Study tools: review quiz from studied chapters, glossary page, printable cheat sheet, JSON progress backup/restore.
+- Learning extras: Start-here path, spaced review (dfg.due), glossary flashcards, New badges (dfg.seen), nav ✓ per finished chapter, j/k/l keys.
 
 ## Generics & reflection
 - Added Generics & reflection chapter (5 tips: constraints, boxing, variance, reflection caching/trimming, default(T)) with reflection cost-bars live model.
 
 ## Strings & streams
 - Added Strings & text (+= vs StringBuilder model) and Streams & files (ReadAllText vs ReadLines memory model) chapters.
+
+## Validation & analyzers
+- Added Validation & mapping (first-error vs all-errors model) and Analyzers & code quality (severity ladder model) chapters.

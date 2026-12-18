@@ -2886,6 +2886,229 @@ function seg(root, attr, onPick) {
   render(false);
 })();
 
+/* ---------- feature flag rollout ---------- */
+(() => {
+  const root = $('#v-ff-rollout');
+  if (!root) return;
+  const grid = $('#ff-grid'), nEl = $('#ff-n'), stateEl = $('#ff-state'), killBtn = $('#ff-kill');
+  const pct = $('#ff-pct'), pctOut = $('#ff-pct-out'), pctWrap = $('#ff-pct-wrap');
+  // FNV-1a: same id always lands in the same 0-99 bucket
+  const bucket = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h % 100; };
+  const RIGHTS = new Set([2, 7, 11, 16, 19, 24, 30, 35, 38]);
+  const users = Array.from({ length: 40 }, (_, i) => {
+    const n = i + 1, id = 'broker-' + (1000 + n);
+    return { n, id, b: bucket(id), right: RIGHTS.has(n), on: false };
+  });
+  grid.innerHTML = users.map(u =>
+    `<span class="ff-t${u.right ? ' ff-r' : ''}" role="listitem"><span class="ff-id">B${String(u.n).padStart(2, '0')}</span><span class="ff-b">${u.b}</span></span>`).join('');
+  const tiles = $$('.ff-t', grid);
+  let mode = 'pct', killed = false, run = 0;
+
+  function sees(u) {
+    if (killed) return false;
+    if (mode === 'all') return true;
+    if (mode === 'right') return u.right;
+    if (mode === 'pct') return u.b < +pct.value;
+    return false;
+  }
+  function render(animate) {
+    const id = ++run;
+    let count = 0, k = 0;
+    users.forEach((u, i) => {
+      const on = sees(u), t = tiles[i];
+      if (on) count++;
+      t.classList.toggle('ff-on', on);
+      t.classList.remove('ff-flip');
+      if (animate && on !== u.on && !RM) {
+        void t.offsetWidth;   // restart the animation
+        t.style.animationDelay = (k++ * 12) + 'ms';
+        t.classList.add('ff-flip');
+      }
+      u.on = on;
+      t.setAttribute('aria-label', `${u.id}${u.right ? ', has the right' : ''}, bucket ${u.b}: ${on ? 'sees the feature' : 'does not see it'}`);
+    });
+    nEl.textContent = count;
+    root.classList.toggle('ff-mode-pct', mode === 'pct' && !killed);
+    pctWrap.hidden = mode !== 'pct';
+    pctOut.textContent = pct.value + '%';
+    killBtn.textContent = killed ? 'Undo kill switch' : 'Kill switch';
+    killBtn.setAttribute('aria-pressed', String(killed));
+    killBtn.classList.toggle('ghost', killed);
+    const label = { off: 'mode 0 · off', right: 'mode 1 · right only', pct: `rollout ${pct.value}%`, all: 'mode 2 · everyone' }[mode];
+    stateEl.className = 'pill ' + (killed ? 'bad' : count ? 'good' : 'warn');
+    stateEl.textContent = killed ? 'killed by ops · no deploy' : label;
+    if (animate) setTimeout(() => { if (id !== run) return; tiles.forEach(t => t.classList.remove('ff-flip')); }, 900);
+  }
+
+  mode = seg(root, 'm', m => { mode = m; render(true); }) || 'pct';
+  pct.addEventListener('input', () => render(true));
+  killBtn.addEventListener('click', () => { killed = !killed; render(true); });
+  render(false);
+})();
+
+/* ---------- will this change break clients ---------- */
+(() => {
+  const root = $('#v-ac-diff');
+  if (!root) return;
+  // each line: first char ' ' unchanged, '-' only in before, '+' only in after
+  const CASES = {
+    addopt: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '   required: [id, applicant, amount]', '   properties:', '     id:        { type: integer }', '     applicant: { type: string }', '     amount:    { type: number }', '+    brokerRef: { type: string }'],
+      cl: ['good', 'works', 'Old clients skip a field they don\u2019t know, so nothing changes for them.'],
+      ci: ['good', 'non-breaking', 'Reported as an addition. The build passes.'],
+      safe: 'Already safe. Describe the new field in the document so clients know what it means before they use it.'
+    },
+    rename: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '-  required: [id, applicant, amount]', '+  required: [id, applicantName, amount]', '   properties:', '     id:            { type: integer }', '-    applicant:     { type: string }', '+    applicantName: { type: string }', '     amount:        { type: number }'],
+      cl: ['bad', 'breaks', 'The client looks for applicant, finds nothing and shows a blank name. Usually no error is thrown, so nobody notices at first.'],
+      ci: ['bad', 'breaking', 'Response property applicant removed. The build fails.'],
+      safe: 'Keep applicant and add applicantName beside it. Mark applicant as deprecated and remove it only in v2.'
+    },
+    required: {
+      where: 'request CreateLoanRequest',
+      lines: [' CreateLoanRequest:', '-  required: [amount, termMonths]', '+  required: [amount, termMonths, brokerRef]', '   properties:', '     amount:     { type: number }', '     termMonths: { type: integer }', '     brokerRef:  { type: string }'],
+      cl: ['bad', 'breaks', 'Old clients never send brokerRef, so every create request now fails with a 400.'],
+      ci: ['bad', 'breaking', 'Request property brokerRef became required. The build fails.'],
+      safe: 'Keep it optional with a default, such as the broker linked to the caller\u2019s sign-in, or make it required only in v2.'
+    },
+    type: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '   properties:', '     id:         { type: integer }', '-    termMonths: { type: integer }', '+    termMonths: { type: string }'],
+      cl: ['bad', 'breaks', 'The JSON now holds "360" in quotes. System.Text.Json with default options throws a JsonException. The web defaults used by GetFromJsonAsync still read it, but a JavaScript client now gets text, and termMonths + 1 gives "3601".'],
+      ci: ['bad', 'breaking', 'Response property termMonths changed type. The build fails.'],
+      safe: 'Leave termMonths as it is and add a new field with the new type, or change the type in v2.'
+    },
+    endpoint: {
+      where: 'paths',
+      lines: [' paths:', '   /api/loans/{id}:', '     get: { operationId: GetLoan }', '-  /api/loans/{id}/valuation:', '-    get: { operationId: GetValuation }'],
+      cl: ['bad', 'breaks', 'Calls now get a 404, which the client will most likely read as a loan that doesn’t exist.'],
+      ci: ['bad', 'breaking', 'API path removed. The build fails.'],
+      safe: 'Mark it deprecated, send Deprecation and Sunset headers, watch the logs until the calls stop, then remove it.'
+    },
+    enum: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '   properties:', '     status:', '       type: string', '-      enum: [Draft, Submitted, Approved]', '+      enum: [Draft, Submitted, Approved, Settled]'],
+      cl: ['warn', 'risky', 'Fine for clients that only show the text. A client that reads status into a C# enum throws on Settled, and an exhaustive switch drops into its default branch.'],
+      ci: ['warn', 'warning', 'Diff tools usually report this as a warning. A check that fails only on errors lets it through.'],
+      safe: 'Tell clients from day one to expect new values and map unknown ones to an Unknown member. Announce a new value before you start sending it.'
+    }
+  };
+  const before = $('#ac-before', root), after = $('#ac-after', root), where = $('#ac-where', root);
+  const clPill = $('#ac-cl-pill', root), clTxt = $('#ac-cl-txt', root);
+  const ciPill = $('#ac-ci-pill', root), ciTxt = $('#ac-ci-txt', root), safe = $('#ac-safe', root);
+  const cards = $$('.ac-card', root);
+  let run = 0;
+
+  function code(lines, hide) {
+    return lines.filter(l => l[0] !== hide).map(l => {
+      const m = l[0], cls = m === '-' ? ' ac-del' : m === '+' ? ' ac-add' : '';
+      return `<span class="ac-ln${cls}">${m === ' ' ? ' ' : m === '-' ? '\u2212' : '+'} ${esc(l.slice(1))}</span>`;
+    }).join('');
+  }
+  function pill(el, [cls, text]) { el.className = 'pill ' + cls; el.textContent = text; }
+  function tone(card, cls) { card.classList.remove('ac-good', 'ac-bad', 'ac-warn'); card.classList.add('ac-' + cls); }
+
+  async function show(k, animate) {
+    const id = ++run, c = CASES[k];
+    where.textContent = c.where;
+    before.innerHTML = code(c.lines, '+');
+    after.innerHTML = code(c.lines, '-');
+    pill(clPill, c.cl); clTxt.textContent = c.cl[2]; tone(cards[0], c.cl[0]);
+    safe.textContent = c.safe;
+    if (animate) {
+      ciPill.className = 'pill'; ciPill.textContent = 'diffing\u2026'; ciTxt.textContent = 'Comparing the released document with this build.';
+      cards[1].classList.remove('ac-good', 'ac-bad', 'ac-warn');
+      cards.forEach((el, i) => { el.classList.remove('pop'); void el.offsetWidth; el.style.animationDelay = (i * 0.08) + 's'; el.classList.add('pop'); });
+      await sleep(450);
+      if (id !== run) return;
+    }
+    pill(ciPill, c.ci); ciTxt.textContent = c.ci[2]; tone(cards[1], c.ci[0]);
+  }
+
+  const first = seg(root, 'm', m => show(m, true));
+  show(first || 'rename', false);
+})();
+
+/* ---------- TryAdd vs Add ---------- */
+(() => {
+  const fig = $('#v-ta-reg'); if (!fig) return;
+  const COL = { DefaultRateSource: 1, CachedRateSource: 2, FakeRateSource: 3 };
+  const short = n => n.replace('RateSource', '');
+  const chip = (n, pop) => `<i class="chip c${COL[n]}${pop ? ' pop' : ''}">${short(n)}</i>`;
+  const S = {
+    app: { steps: [['app', 'add', 'CachedRateSource'], ['library', 'try', 'DefaultRateSource']],
+      cap: "App first: the library's TryAdd sees a registration for IRateSource and adds nothing. CachedRateSource is the only one, so it wins everywhere." },
+    lib: { steps: [['library', 'try', 'DefaultRateSource'], ['app', 'add', 'CachedRateSource']],
+      cap: 'Library first, then the app with Add: GetService returns Cached, because the last registration wins. Both are still registered, so anything that takes IEnumerable<IRateSource> gets the library default as well.' },
+    late: { steps: [['library', 'try', 'DefaultRateSource'], ['app', 'try', 'CachedRateSource']],
+      cap: "The app's TryAdd runs after the library's and is skipped, with no error. The library default wins. Register before the library call, or use Replace." },
+    own: { steps: [], cap: 'Nothing registered yet. Click the calls above in any order and watch what each one does.' }
+  };
+  const WHY = {
+    add: 'Add always appends. GetService takes the last registration; GetServices returns them all.',
+    tryAdded: 'TryAdd added it because nothing was registered for IRateSource yet.',
+    trySkipped: 'TryAdd did nothing, silently: IRateSource already has a registration, whatever its class or lifetime.',
+    enumAdded: 'TryAddEnumerable added it: this exact class was not registered for IRateSource yet. A different class does not block it.',
+    enumSkipped: 'TryAddEnumerable skipped it: this exact class is already registered for IRateSource.',
+    replace: 'Replace removed only the first registration for IRateSource, then added the new one at the end. Call RemoveAll first when there may be several.',
+    replaceEmpty: 'Replace found nothing to remove for IRateSource, so it just added the new one.',
+    removeAll: 'RemoveAll removed every registration for IRateSource.'
+  };
+  const logEl = $('#ta-log'), listEl = $('#ta-list'), outEl = $('#ta-out'), cap = $('#ta-cap');
+  const CALL = { add: 'Add', try: 'TryAdd', enum: 'TryAddEnumerable', replace: 'Replace', removeAll: 'RemoveAll' };
+  let regs = [], log = [], fresh = -1, run = 0;
+
+  function apply(who, op, impl) {
+    let res = 'added', kind = 'good', why = WHY.add;
+    if (op === 'try') {
+      if (regs.length) { res = 'skipped'; kind = 'warn'; why = WHY.trySkipped; } else { regs.push(impl); why = WHY.tryAdded; }
+    } else if (op === 'enum') {
+      if (regs.includes(impl)) { res = 'skipped'; kind = 'warn'; why = WHY.enumSkipped; } else { regs.push(impl); why = WHY.enumAdded; }
+    } else if (op === 'replace') {
+      why = regs.length ? WHY.replace : WHY.replaceEmpty;
+      if (regs.length) res = 'replaced ' + short(regs.shift());
+      regs.push(impl);
+    } else if (op === 'removeAll') {
+      res = 'removed ' + regs.length; regs = []; why = WHY.removeAll;
+    } else regs.push(impl);
+    fresh = kind === 'good' && op !== 'removeAll' ? regs.length - 1 : -1;
+    log.push({ who, call: CALL[op] + '(' + (impl ? short(impl) : '') + ')', res, kind });
+    return why;
+  }
+
+  function render() {
+    logEl.innerHTML = log.length
+      ? log.slice(-8).map(l => `<div><span class="ta-who">${esc(l.who)}</span> ${esc(l.call)} <b class="ta-r ${l.kind}">${esc(l.res)}</b></div>`).join('')
+      : '<div class="ta-who">no calls yet</div>';
+    listEl.innerHTML = regs.length
+      ? '<ol class="ta-list">' + regs.map((r, i) => `<li>${chip(r, i === fresh)}</li>`).join('') + '</ol>'
+      : '<span class="pill">nothing registered</span>';
+    const one = regs.length ? chip(regs[regs.length - 1]) : '<span class="pill bad">null</span>';
+    const all = regs.length ? regs.map(r => chip(r)).join('') : '<span class="pill">empty</span>';
+    outEl.innerHTML = `<div>GetService&lt;IRateSource&gt;()</div><div class="ta-chips">${one}</div>`
+      + `<div>GetServices&lt;IRateSource&gt;()</div><div class="ta-chips">${all}</div>`;
+  }
+
+  async function play(m, instant) {
+    const id = ++run, s = S[m];
+    regs = []; log = []; fresh = -1; render();
+    cap.textContent = s.cap;
+    for (const [who, op, impl] of s.steps) {
+      if (!instant) { await sleep(450); if (id !== run) return; }
+      apply(who, op, impl); render();
+    }
+  }
+
+  $$('#ta-ops button').forEach(b => b.addEventListener('click', () => {
+    run++;
+    cap.textContent = apply('you', b.dataset.op, b.dataset.impl);
+    render();
+  }));
+  play(seg(fig, 'm', m => play(m)), true);
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -2945,7 +3168,10 @@ function seg(root, attr, onPick) {
       const ts = $$('.tip', s), k = ts.filter(t => learned.has(t.id)).length;
       let sm = $('small.nav-n', a);
       if (!sm) { sm = document.createElement('small'); sm.className = 'nav-n'; a.appendChild(sm); }
-      sm.textContent = k ? `${k}/${ts.length}` : '';
+      const all = ts.length && k === ts.length;
+      sm.textContent = all ? '✓' : k ? `${k}/${ts.length}` : '';
+      sm.title = all ? 'Every tip learned' : '';
+      a.classList.toggle('nav-done', !!all);
     });
   }
   function applyFilter() {
@@ -2986,8 +3212,9 @@ function seg(root, attr, onPick) {
   reset.addEventListener('click', () => {
     if (!armed) { reset.textContent = 'Click again to reset'; armed = setTimeout(() => { armed = 0; reset.textContent = 'Reset progress'; }, 3000); return; }
     clearTimeout(armed); armed = 0; reset.textContent = 'Reset progress';
-    learned = new Set(); store.set('learned', []); store.set('quiz', {}); answers = {};
+    learned = new Set(); store.set('learned', []); store.set('quiz', {}); store.set('due', {}); answers = {};
     $$('.quiz').forEach(q => q.dispatchEvent(new Event('repaint'))); refresh();
+    document.dispatchEvent(new Event('dfg:due'));
   });
 
   // quizzes
@@ -3020,7 +3247,11 @@ function seg(root, attr, onPick) {
     }
     box.addEventListener('click', e => {
       const b = e.target.closest('.qz-opt');
-      if (b && !b.disabled) { answers[key(+b.closest('.qz-q').dataset.i)] = +b.dataset.j; store.set('quiz', answers); paint(); }
+      if (b && !b.disabled) {
+        const i = +b.closest('.qz-q').dataset.i;
+        answers[key(i)] = +b.dataset.j; store.set('quiz', answers); paint();
+        document.dispatchEvent(new CustomEvent('dfg:answer', { detail: { key: key(i), ok: +b.dataset.j === qs[i].answer } }));
+      }
       if (e.target.closest('.qz-reset')) { qs.forEach((_, i) => delete answers[key(i)]); store.set('quiz', answers); paint(); }
     });
     box.addEventListener('repaint', paint);
@@ -3179,6 +3410,16 @@ function seg(root, attr, onPick) {
     ['Roslyn', /\bRoslyn\b/, 'The C# and VB.NET compiler platform. Analyzers plug into it and read your code while it compiles.'],
     ['code fix', /\bcode fix(?:es)?\b/i, 'An automatic edit an analyzer offers for its own warning, shown under the light bulb in Visual Studio.'],
     ['documentation ID', /\bdocumentation IDs?\b/i, 'A text name for one type or member, with a prefix for its kind: T: for a type, M: for a method, P: for a property.'],
+    ['feature flag', /\bfeature flags?\b/i, 'A setting that switches a piece of code on or off while the app runs, so a feature can ship hidden and be turned on later without a deploy.'],
+    ['release toggle', /\brelease toggles?\b/i, 'A short-lived flag that hides unfinished work until it is ready. It is deleted once the feature is on for everyone.'],
+    ['kill switch', /\bkill switch(?:es)?\b/i, 'A flag operations can flip to turn a risky feature off straight away, without waiting for a deploy.'],
+    ['targeting', /(?<!-)\btargeting\b/i, 'Turning a feature on for chosen users, groups or a percentage of users, worked out from who the user is so each person gets the same answer every time.'],
+    ['OpenAPI', /\bOpenAPI\b/, 'A standard format, written in JSON or YAML, that describes an HTTP API: its paths, inputs, responses and errors. Tools read it to build documentation, clients and checks.'],
+    ['contract-first', /\bcontract-first\b/i, 'Writing and agreeing the API description before any code, then building the server and the clients to match it.'],
+    ['code-first', /\bcode-first\b/i, 'Writing the API code first and letting the framework generate the API description from it.'],
+    ['consumer-driven contract test', /\bconsumer-driven contract tests?\b/i, 'A test where each client records the requests it sends and the parts of the response it reads, and the API\u2019s build checks that it still meets them.'],
+    ['Sunset header', /\bSunset header\b/i, 'An HTTP response header that gives the date after which an endpoint may stop working, so clients know how long they have to move.'],
+    ['service descriptor', /\bservice descriptors?\b/i, 'One entry in the DI container’s list of registrations: the service type, the class or factory that provides it, and its lifetime.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));
@@ -3319,7 +3560,7 @@ function seg(root, attr, onPick) {
   const QZ = window.QUIZ || {};
   const TERMS = (window.DFG_TERMS || []).slice().sort((a, b) => a[0].localeCompare(b[0], 'en', { sensitivity: 'base' }));
   const secs = $$('main .sec');
-  const chap = s => $('h2', s).textContent.trim();
+  const chap = s => [...$('h2', s).childNodes].filter(n => !(n.nodeType === 1 && n.classList.contains('new-b'))).map(n => n.textContent).join('').trim();
   const titleOf = h => [...h.childNodes].filter(n => !(n.nodeType === 1 && (n.classList.contains('ver') || n.classList.contains('tip-tools')))).map(n => n.textContent).join('').trim();
   const whyOf = t => {
     const w = $('p.why', t) || $('.wy', t); if (!w) return '';
@@ -3334,10 +3575,14 @@ function seg(root, attr, onPick) {
   const row = document.createElement('div');
   row.className = 'st-row';
   row.innerHTML = '<span class="st-lbl">Study tools</span>' +
+    '<button type="button" class="btn ghost" data-st="path">Start here</button>' +
     '<button type="button" class="btn ghost" data-st="review">Review quiz</button>' +
+    '<button type="button" class="btn ghost" data-st="due">Spaced review <b class="st-due" hidden></b></button>' +
+    '<button type="button" class="btn ghost" data-st="flash">Flashcards</button>' +
     '<button type="button" class="btn ghost" data-st="glossary">Glossary</button>' +
     '<button type="button" class="btn ghost" data-st="cheat">Cheat sheet</button>' +
-    '<button type="button" class="btn ghost" data-st="backup">Back up progress</button>';
+    '<button type="button" class="btn ghost" data-st="backup">Back up progress</button>' +
+    '<span class="st-keys">Keys: <kbd>j</kbd> <kbd>k</kbd> next / previous tip, <kbd>l</kbd> mark learned</span>';
   study.appendChild(row);
 
   // one shared panel for all four tools
@@ -3371,7 +3616,7 @@ function seg(root, attr, onPick) {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) close(); });
   row.addEventListener('click', e => {
     const b = e.target.closest('[data-st]'); if (!b) return;
-    ({ review: () => review('studied'), glossary, cheat, backup })[b.dataset.st]();
+    ({ review: () => review('studied'), due: () => review('due'), path, flash, glossary, cheat, backup })[b.dataset.st]();
     $('.st-x', ov).focus();
   });
 
@@ -3382,15 +3627,30 @@ function seg(root, attr, onPick) {
     const withQuiz = secs.filter(s => QZ[s.id] && QZ[s.id].length);
     const studied = withQuiz.filter(s => $('.tip.learned', s) || Object.keys(answered).some(k => k.startsWith(s.id + ':')));
     const from = scope === 'all' || !studied.length ? withQuiz : studied;
-    const qs = shuffle(from.flatMap(s => QZ[s.id].map(q => ({ ...q, sec: s })))).slice(0, 10)
+    const pool = scope === 'due'
+      ? dueNow().map(k => { const [sid, qi] = k.split(':'), s = document.getElementById(sid), q = QZ[sid] && QZ[sid][+qi]; return s && q ? { ...q, sec: s, key: k } : null; }).filter(Boolean)
+      : from.flatMap(s => QZ[s.id].map((q, qi) => ({ ...q, sec: s, key: s.id + ':' + qi })));
+    const qs = shuffle(pool).slice(0, 10)
       .map(q => ({ ...q, order: shuffle(q.options.map((_, j) => j)) }));
-    rv = { qs, i: 0, score: 0, wrong: [], note: scope === 'all' ? 'Questions from every chapter.'
+    if (scope === 'due') {
+      rv = { qs, i: 0, score: 0, wrong: [], scope, note: qs.length
+        ? `${plural(qs.length, 'question')} due. Get one right and it comes back later; get it wrong and it comes back tomorrow.`
+        : '' };
+      open('review', 'Spaced review'); paintReview(); return;
+    }
+    rv = { qs, i: 0, score: 0, wrong: [], scope, note: scope === 'all' ? 'Questions from every chapter.'
       : studied.length ? `Questions from the ${studied.length} chapter${studied.length > 1 ? 's' : ''} you have studied (a tip marked learned or a quiz answered).`
       : 'You have not studied a chapter yet (no tip marked learned, no quiz answered), so these come from every chapter.' };
     open('review', 'Review quiz'); paintReview();
   }
   function paintReview() {
     const { qs, i, score, note } = rv;
+    if (!qs.length) {
+      const next = nextDue();
+      body.innerHTML = `<div class="st-done"><p>Nothing is due right now.</p><p class="st-note">A question you get wrong in a chapter quiz or a review comes back after 1 day. Each time you get it right it waits longer: 3, 7, then 14 days, and then it drops off.${next ? ` Next one is due ${esc(next)}.` : ''}</p>` +
+        '<div class="st-acts"><button type="button" class="btn" data-rv="studied">Review quiz instead</button></div></div>';
+      return;
+    }
     if (i >= qs.length) {
       const redo = [...new Set(rv.wrong)];
       body.innerHTML = `<p class="st-note">${esc(note)}</p><div class="st-done"><span class="stat">Score <b>${score} / ${qs.length}</b></span>` +
@@ -3522,6 +3782,7 @@ function seg(root, attr, onPick) {
     if (opt && !opt.disabled) {
       const q = rv.qs[rv.i], ok = +opt.dataset.j === q.answer;
       if (ok) rv.score++; else rv.wrong.push(q.sec);
+      document.dispatchEvent(new CustomEvent('dfg:answer', { detail: { key: q.key, ok } }));
       $$('.qz-opt', body).forEach(b => { b.disabled = true; if (+b.dataset.j === q.answer) b.classList.add('right'); else if (b === opt) b.classList.add('wrong'); });
       const w = $('.qz-why', body); w.hidden = false; w.className = 'qz-why ' + (ok ? 'ok' : 'no');
       w.innerHTML = `<b>${ok ? 'Right' : 'Not quite'}</b>${esc(q.why)}`;
@@ -3534,6 +3795,144 @@ function seg(root, attr, onPick) {
       if (rb.dataset.rv === 'next') { rv.i++; paintReview(); const f = $('.qz-opt, [data-rv]', body); if (f) f.focus(); }
       else { review(rb.dataset.rv); $('.st-x', ov).focus(); }
     }
+  });
+
+  /* --- spaced review: wrong answers come back after 1, 3, 7, 14 days --- */
+  const DAY = 864e5, STEPS = [1, 3, 7, 14];
+  const writeJSON = (k, v) => { try { localStorage.setItem('dfg.' + k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
+  function dueNow() { const d = readJSON('due', {}), now = Date.now(); return Object.keys(d).filter(k => d[k].at <= now); }
+  function nextDue() {
+    const ats = Object.values(readJSON('due', {})).map(v => v.at).filter(a => a > Date.now());
+    if (!ats.length) return '';
+    const days = Math.ceil((Math.min(...ats) - Date.now()) / DAY);
+    return days <= 1 ? 'tomorrow' : `in ${days} days`;
+  }
+  const dueBadge = $('.st-due', row);
+  function paintDue() { const n = dueNow().length; dueBadge.hidden = !n; dueBadge.textContent = n; }
+  document.addEventListener('dfg:answer', e => {
+    const { key, ok } = e.detail || {}; if (!key) return;
+    const d = readJSON('due', {}), now = Date.now();
+    if (!ok) d[key] = { step: 0, at: now + STEPS[0] * DAY };
+    else if (d[key] && d[key].at <= now) {
+      const s = d[key].step + 1;
+      if (s >= STEPS.length) delete d[key]; else d[key] = { step: s, at: now + STEPS[s] * DAY };
+    }
+    writeJSON('due', d); paintDue();
+  });
+  document.addEventListener('dfg:due', paintDue);
+  document.addEventListener('dfg:restore', paintDue);
+  paintDue();
+
+  /* --- learning path: chapters in order per level, with the next one to read --- */
+  function path() {
+    open('path', 'Start here');
+    const learnedIds = new Set(readJSON('learned', [])), answered = readJSON('quiz', {});
+    const navOrder = $$('.toc a').map(a => document.getElementById(a.getAttribute('href').slice(1))).filter(s => s && s.classList.contains('sec'));
+    const lvlOf = s => { const c = ($('.sec-head .lvl', s) || {}).classList; return !c ? 'int' : c.contains('adv') ? 'adv' : c.contains('tool') ? 'tool' : 'int'; };
+    const routes = [['int', 'Route 1 · Intermediate', 'Everyday C#, data access and the web basics. Start at the top.'],
+      ['adv', 'Route 2 · Advanced', 'Performance, concurrency and reliability. Best after route 1.'],
+      ['tool', 'Any time · Toolbox', 'Tools and debugging tricks to dip into when you need them.']];
+    body.innerHTML = '<p class="st-note">Work down a route in order. A chapter is done when every tip in it is marked learned.</p>' + routes.map(([lv, name, blurb]) => {
+      const list = navOrder.filter(s => lvlOf(s) === lv);
+      const rows = list.map(s => {
+        const ts = $$('.tip', s), k = ts.filter(t => learnedIds.has(t.id)).length;
+        const qn = (QZ[s.id] || []).length, qa = (QZ[s.id] || []).filter((q, i) => answered[s.id + ':' + i] === q.answer).length;
+        return { s, done: ts.length && k === ts.length, info: `${k}/${ts.length} tips` + (qn ? ` · quiz ${qa}/${qn}` : '') };
+      });
+      const next = rows.find(r => !r.done), doneN = rows.filter(r => r.done).length;
+      return `<section class="st-route"><h3>${esc(name)} <span class="st-note">${doneN} of ${rows.length} done</span></h3><p class="st-note">${esc(blurb)}</p>` +
+        (next && lv !== 'tool' ? `<button type="button" class="btn st-cont" data-go="${next.s.id}">${doneN ? 'Continue' : 'Begin'}: ${esc(chap(next.s))}</button>` : '') +
+        `<ol class="st-path">${rows.map(r => `<li class="${r.done ? 'done' : r === next && lv !== 'tool' ? 'next' : ''}"><a href="#${r.s.id}" data-go="${r.s.id}">${esc(chap(r.s))}</a><span>${r.done ? '✓ ' : ''}${esc(r.info)}</span></li>`).join('')}</ol></section>`;
+    }).join('');
+  }
+
+  /* --- flashcards: every glossary term, term on the front, definition on the back --- */
+  let fc = null;
+  function flash() {
+    open('flash', 'Flashcards');
+    fc = { order: TERMS.map((_, i) => i), i: 0, back: false };
+    body.innerHTML = '<p class="st-note">Say the meaning out loud, then flip the card to check. Keys: space flips, arrows move.</p>' +
+      '<button type="button" class="st-card" aria-live="polite"></button>' +
+      '<div class="st-acts st-fc"><button type="button" class="btn ghost" data-fc="prev">Previous</button><span class="st-fcn"></span><button type="button" class="btn ghost" data-fc="shuffle">Shuffle</button><button type="button" class="btn" data-fc="next">Next</button></div>';
+    paintCard();
+  }
+  function paintCard() {
+    const t = TERMS[fc.order[fc.i]], card = $('.st-card', body);
+    card.classList.toggle('back', fc.back);
+    card.innerHTML = fc.back ? `<small>${esc(t[0])}</small><span>${esc(t[2])}</span>` : `<b>${esc(t[0])}</b><small>Click or press space to flip</small>`;
+    $('.st-fcn', body).textContent = `${fc.i + 1} / ${fc.order.length}`;
+  }
+  function fcDo(a) {
+    if (a === 'flip') fc.back = !fc.back;
+    else if (a === 'next' || a === 'prev') { fc.i = (fc.i + (a === 'next' ? 1 : -1) + fc.order.length) % fc.order.length; fc.back = false; }
+    else if (a === 'shuffle') { shuffle(fc.order); fc.i = 0; fc.back = false; }
+    paintCard();
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'flash') return;
+    if (e.target.closest('.st-card')) return fcDo('flip');
+    const b = e.target.closest('[data-fc]'); if (b) fcDo(b.dataset.fc);
+  });
+  document.addEventListener('keydown', e => {
+    if (mode !== 'flash' || ov.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    const a = { ArrowRight: 'next', ArrowLeft: 'prev', ' ': 'flip' }[e.key];
+    if (!a || (e.key === ' ' && e.target.closest && e.target.closest('[data-fc]'))) return;
+    e.preventDefault(); fcDo(a);
+  });
+
+  /* --- what's new: badge chapters added since this browser last saw the guide --- */
+  // one-off: browsers that used the guide before this feature get the latest round marked new
+  const LATEST = ['validation', 'messaging', 'jobs', 'analyzers'];
+  let seen = readJSON('seen', null);
+  if (!seen) {
+    const returning = localStorage.getItem('dfg.learned') !== null || localStorage.getItem('dfg.quiz') !== null;
+    seen = secs.map(s => s.id).filter(id => !(returning && LATEST.includes(id)));
+    writeJSON('seen', seen);
+  }
+  const fresh = secs.filter(s => !seen.includes(s.id));
+  if (fresh.length) {
+    fresh.forEach(s => {
+      const b = '<span class="new-b">New</span>';
+      $('.sec-head h2', s).insertAdjacentHTML('beforeend', ' ' + b);
+      const a = $(`.toc a[href="#${s.id}"]`); if (a) a.insertAdjacentHTML('afterbegin', b + ' ');
+    });
+    row.insertAdjacentHTML('afterbegin', `<button type="button" class="pill good st-new">${plural(fresh.length, 'new chapter')}</button>`);
+    $('.st-new', row).addEventListener('click', () => reveal(document.getElementById(fresh[0].id)));
+    // a chapter counts as seen once its heading has been on screen; the badge stays until the next visit
+    const io = new IntersectionObserver(es => es.forEach(en => {
+      if (!en.isIntersecting) return;
+      const id = en.target.closest('.sec').id, now = readJSON('seen', []);
+      if (!now.includes(id)) { now.push(id); writeJSON('seen', now); }
+      io.unobserve(en.target);
+    }), { threshold: 1 });
+    fresh.forEach(s => io.observe($('.sec-head h2', s)));
+  }
+})();
+
+/* ---------- keyboard: j / k between tips, l marks the current tip learned ---------- */
+(() => {
+  const topOffset = () => { const n = $('.toc'); if (!n) return 12; const r = n.getBoundingClientRect(); return r.top <= 1 && r.height < innerHeight / 3 ? r.bottom + 12 : 12; };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !['j', 'k', 'l'].includes(e.key)) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if ($$('.overlay').some(o => !o.hidden)) return;
+    const vis = $$('main .tip').filter(t => t.offsetParent !== null);
+    if (!vis.length) return;
+    const off = topOffset();
+    // current tip: the last one whose top has reached the reading line
+    let cur = -1;
+    vis.forEach((t, i) => { if (t.getBoundingClientRect().top <= off + 8) cur = i; });
+    if (e.key === 'l') {
+      const t = vis[Math.max(cur, 0)], b = $('.tt-learn', t);
+      if (b) { b.click(); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); }
+      return;
+    }
+    let to;
+    if (e.key === 'j') to = vis[cur + 1];
+    else to = cur >= 0 && vis[cur].getBoundingClientRect().top < off - 8 ? vis[cur] : vis[cur - 1];
+    if (!to) return;
+    e.preventDefault();
+    scrollTo({ top: scrollY + to.getBoundingClientRect().top - off, behavior: RM ? 'instant' : 'smooth' });
   });
 })();
 

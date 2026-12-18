@@ -748,6 +748,97 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
 .st-msg.ok{color:var(--good)}.st-msg.no{color:var(--bad)}
 @media (max-width:600px){.st-ov{padding-top:max(12px,env(safe-area-inset-top,0px))}.st-box{max-height:92vh}.st-cs-ctl .btn{margin-left:0}}
 /* print the cheat sheet alone while it is open */
+/* learning extras: what's new, nav ticks, spaced review, path, flashcards, keys */
+.new-b{display:inline-block;font:700 .6rem/1.6 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;padding:0 6px;border-radius:999px;background:var(--amber-soft);color:var(--amber);vertical-align:middle}
+.sec-head h2 .new-b{font-size:.7rem;margin-left:4px}
+.st-new{cursor:pointer;border:0;font:inherit;font-size:.8rem}
+.toc a.nav-done .nav-n{font-size:.8rem}
+@media (max-width:999px){.toc a.nav-done .nav-n{display:inline;float:none;margin-left:6px}}
+.st-due{display:inline-block;min-width:1.4em;margin-left:4px;padding:0 5px;border-radius:999px;background:var(--accent);color:var(--on-accent);font:700 .7rem/1.5 var(--f-mono);text-align:center}
+.st-keys{flex-basis:100%;font-size:.78rem;color:var(--muted)}
+@media (hover:none){.st-keys{display:none}}
+.st-route{margin:18px 0 6px}
+.st-route h3{margin:0 0 2px;font:700 1.05rem var(--f-display);display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.st-route h3 .st-note{font:500 .8rem var(--f-body);margin:0}
+.st-cont{margin:6px 0 10px;max-width:100%;white-space:normal;text-align:left}
+.st-path{margin:0;padding-left:1.6em;display:grid;gap:2px}
+.st-path li{padding:5px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px}
+.st-path li span{font:500 .78rem var(--f-mono);color:var(--muted)}
+.st-path li.done a{color:var(--good)}
+.st-path li.done span{color:var(--good)}
+.st-path li.next{background:var(--accent-soft);margin:0 -8px;padding:5px 8px;border-radius:6px}
+.st-path li.next a{font-weight:700}
+.st-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;min-height:200px;margin:10px 0;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:center;cursor:pointer}
+.st-card b{font:700 1.6rem/1.2 var(--f-display);overflow-wrap:anywhere}
+.st-card small{font-size:.78rem;color:var(--muted)}
+.st-card.back{background:var(--accent-soft);border-color:var(--accent)}
+.st-card.back span{font-size:1.05rem;line-height:1.5;max-width:46ch}
+.st-card.back small{font:700 .8rem var(--f-mono);color:var(--accent)}
+.st-fc{justify-content:space-between;flex-wrap:wrap}
+.st-fcn{font:500 .85rem var(--f-mono);color:var(--muted)}
+
+/* ===== flags ===== */
+/* ---------- feature flag rollout ---------- */
+.ff-ctl{justify-content:space-between}
+.ff-pct{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:500 .8rem/1.2 var(--f-mono);color:var(--muted)}
+.ff-pct[hidden]{display:none}
+.ff-pct input{width:150px;max-width:100%;accent-color:var(--accent)}
+.ff-pct output{min-width:3.2em;color:var(--ink)}
+.ff-kill{margin-left:auto;background:var(--bad);border-color:var(--bad);color:var(--paper)}
+.ff-kill.ghost{background:transparent;color:var(--bad)}
+.ff-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
+.ff-t{position:relative;display:grid;place-items:center;gap:1px;min-width:0;padding:7px 2px 6px;border-radius:8px;border:1px solid var(--line);background:var(--sunk);color:var(--muted);font:600 .72rem/1 var(--f-mono);transition:background .25s,color .25s,border-color .25s}
+.ff-t.ff-r{border:2px solid var(--teal);padding:6px 1px 5px}
+.ff-t.ff-r::after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--teal)}
+.ff-t.ff-on{background:var(--good-soft);color:var(--good);border-color:var(--good)}
+.ff-t.ff-on.ff-r{border-color:var(--teal)}
+.ff-b{font-size:.62rem;font-weight:500;opacity:0;height:0;overflow:hidden}
+.ff-mode-pct .ff-b{opacity:.8;height:auto}
+.ff-t.ff-flip{animation:ff-flip .45s ease-out both}
+@keyframes ff-flip{0%{transform:scale(.82)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.ff-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.ff-legend{margin:0;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:.82rem;color:var(--muted)}
+.ff-key{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:-4px;border:1px solid var(--line);background:var(--sunk)}
+.ff-key-on{background:var(--good-soft);border-color:var(--good)}
+.ff-key-r{border:2px solid var(--teal)}
+.ff-legend-pct{display:none;flex-basis:100%}
+.ff-mode-pct .ff-legend-pct{display:block}
+@media (prefers-reduced-motion:reduce){.ff-t{transition:none}.ff-t.ff-flip{animation:none}}
+@media (max-width:420px){.ff-grid{grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:5px}.ff-kill{margin-left:0}}
+
+/* ===== contracts ===== */
+/* contracts: will this change break clients */
+.ac-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:640px){.ac-cols{grid-template-columns:minmax(0,1fr)}}
+.ac-pane{display:grid;gap:6px;min-width:0;align-content:start}
+.ac-h{font:600 .68rem/1.3 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ac-h span{text-transform:none;letter-spacing:0;color:var(--ink)}
+.ac-code{margin:0;font-size:12.5px;padding:10px 8px}
+.ac-ln{display:block;width:max-content;min-width:100%;padding:0 6px;border-radius:3px}
+.ac-del{background:var(--bad-soft);color:var(--bad)}
+.ac-add{background:var(--good-soft);color:var(--good)}
+.ac-out{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.ac-out{grid-template-columns:minmax(0,1fr)}}
+.ac-card{display:grid;gap:8px;align-content:start;min-width:0;padding:12px;border:1px solid var(--line);border-left-width:4px;border-radius:10px;background:var(--paper)}
+.ac-card .pill{justify-self:start}
+.ac-card p{margin:0;font-size:.9rem;line-height:1.45;color:var(--ink)}
+.ac-card.ac-good{border-left-color:var(--good)}
+.ac-card.ac-bad{border-left-color:var(--bad)}
+.ac-card.ac-warn{border-left-color:var(--amber)}
+#ac-c3{border-left-color:var(--accent)}
+
+/* ===== tryadd ===== */
+.ta{display:grid;gap:12px}
+.ta-cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.1fr);gap:10px}
+@media (max-width:720px){.ta-cols{grid-template-columns:minmax(0,1fr)}}
+.ta-pane{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;align-content:start;min-width:0}
+.ta-pane h5{margin:0;font:600 .8rem var(--f-mono)}
+.ta-list{margin:0;padding-left:1.6em;display:grid;gap:6px;font:500 .78rem var(--f-mono);color:var(--muted)}
+.ta-who{color:var(--muted)}
+.ta-r{font-weight:600}.ta-r.good{color:var(--good)}.ta-r.warn{color:var(--amber)}
+.ta-out{display:grid;gap:6px;font:500 .74rem var(--f-mono);color:var(--muted);overflow-wrap:anywhere}
+.ta-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+
 @media print{
   body.st-print>*:not(.st-ov){display:none!important}
   body.st-print .st-ov{position:static;display:block;background:none;padding:0}
@@ -989,9 +1080,11 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
     <li><a href="#middleware">Middleware pipeline</a></li>
     <li><a href="#caching">Caching</a></li>
     <li><a href="#config">Configuration layers</a></li>
+    <li><a href="#flags">Feature flags</a></li>
     <li><a href="#observability">Observability</a></li>
     <li><a href="#security">Security &amp; auth</a></li>
     <li><a href="#apidesign">API design</a></li>
+    <li><a href="#contracts">API contracts</a></li>
     <li><a href="#jobs">Background jobs</a></li>
   </ul>
   <h4>Your stack</h4>
@@ -1503,6 +1596,61 @@ lock (_sync) { _count++; }</code></pre>
     o.ValidateScopes = true;
     o.ValidateOnBuild = true;
 });</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3><code>TryAdd</code> vs <code>Add</code>: which registration wins</h3>
+    <p>Each <code>Add…</code> call appends a service descriptor to the container's list, even when that service is already registered. When you ask for one service, the last registration wins. When you ask for <code>IEnumerable&lt;T&gt;</code>, you get all of them. <code>TryAddSingleton</code>, <code>TryAddScoped</code> and <code>TryAddTransient</code> add only if nothing is registered for that service type yet.</p>
+    <p class="why"><b>Why</b>Libraries use <code>TryAdd</code> to supply a default that your app can override. If you don't know which call adds and which one quietly does nothing, you get the library's class when you expected yours, or the same rule registered twice and running twice, with no error anywhere.</p>
+    <ul>
+      <li>The <code>TryAdd</code> methods live in the <code>Microsoft.Extensions.DependencyInjection.Extensions</code> namespace, so add that <code>using</code>.<span class="wy"><b>Why</b>Without it, <code>TryAddSingleton</code> may not show up in IntelliSense and the code does not compile, which is why many people never find it.</span></li>
+      <li>Order decides the winner. Register your class before the library's <code>AddX()</code> call and its <code>TryAdd</code> adds nothing. A <code>TryAdd</code> that runs after another registration is skipped.<span class="wy"><b>Why</b>Nothing throws or logs when a <code>TryAdd</code> is skipped. The only sign is that the wrong class runs.</span></li>
+      <li><code>TryAdd</code> checks the service type only, not the class or the lifetime. <code>TryAddSingleton</code> after an existing scoped registration leaves the scoped one in place.<span class="wy"><b>Why</b>The name reads like "make sure this is a singleton". It means "add this only if the slot is empty", so the lifetime you get may not be the one you asked for.</span></li>
+      <li>For services that are meant to have several implementations, such as pricing rules, use <code>TryAddEnumerable</code>. It skips only when the same service and class pair is already registered.<span class="wy"><b>Why</b>If a setup method such as <code>AddLoanPricing()</code> is called twice, plain <code>Add</code> registers every rule twice and each one runs twice. Plain <code>TryAdd</code> goes too far the other way and keeps only the first rule.</span></li>
+      <li>To swap a service on purpose, for example in a test, call <code>RemoveAll&lt;T&gt;()</code> and then <code>Add</code>, or use <code>Replace</code>. <code>Replace</code> removes only the first registration for that service type.<span class="wy"><b>Why</b>Adding a fake on top of the real class works when one service is resolved, because the last one wins. Anything that takes <code>IEnumerable&lt;T&gt;</code> still gets the real one as well.</span></li>
+      <li>Keyed services have matching methods, such as <code>TryAddKeyedSingleton</code> <span class="ver">.NET 8</span>, which check the service type and the key together.<span class="wy"><b>Why</b>A default registered for one key does not block a registration for a different key, so each key can be overridden on its own.</span></li>
+    </ul>
+    <figure class="viz" id="v-ta-reg">
+      <div class="viz-bar"><span class="viz-label">Live model · registrations for IRateSource</span>
+        <div class="seg" role="group" aria-label="Scenario"><button type="button" data-m="app" aria-pressed="true">App first</button><button type="button" data-m="lib" aria-pressed="false">Library first</button><button type="button" data-m="late" aria-pressed="false">TryAdd too late</button><button type="button" data-m="own" aria-pressed="false">Try it</button></div>
+      </div>
+      <div class="viz-stage ta">
+        <div class="presets" id="ta-ops" role="group" aria-label="Calls">
+          <button type="button" data-op="add" data-impl="DefaultRateSource">Add(Default)</button><button type="button" data-op="add" data-impl="CachedRateSource">Add(Cached)</button><button type="button" data-op="try" data-impl="DefaultRateSource">TryAdd(Default)</button><button type="button" data-op="try" data-impl="CachedRateSource">TryAdd(Cached)</button><button type="button" data-op="enum" data-impl="DefaultRateSource">TryAddEnumerable(Default)</button><button type="button" data-op="replace" data-impl="FakeRateSource">Replace(Fake)</button><button type="button" data-op="removeAll" data-impl="">RemoveAll()</button>
+        </div>
+        <div class="ta-cols">
+          <div class="ta-pane"><h5>Calls, in order</h5><div class="log" id="ta-log"></div></div>
+          <div class="ta-pane"><h5>Registrations</h5><div id="ta-list"></div></div>
+          <div class="ta-pane"><h5>What you get</h5><div class="ta-out" id="ta-out"></div></div>
+        </div>
+      </div>
+      <p class="cap" id="ta-cap"></p>
+    </figure>
+<pre><code class="cs">using Microsoft.Extensions.DependencyInjection.Extensions;
+
+// library: defaults the app can override, and safe to call twice
+public static class PricingSetup
+{
+    public static IServiceCollection AddLoanPricing(this IServiceCollection services)
+    {
+        services.TryAddSingleton&lt;IRateSource, DefaultRateSource&gt;();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton&lt;IPricingRule, MinimumRateRule&gt;());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton&lt;IPricingRule, MaximumLvrRule&gt;());
+        services.TryAddSingleton&lt;LoanPricer&gt;();
+        return services;
+    }
+}
+
+// app: register yours first, and the library keeps it
+builder.Services.AddSingleton&lt;IRateSource, CachedRateSource&gt;();
+builder.Services.AddLoanPricing();
+
+// integration test: swap it on purpose
+var client = factory.WithWebHostBuilder(b =&gt; b.ConfigureTestServices(s =&gt;
+{
+    s.RemoveAll&lt;IRateSource&gt;();
+    s.AddSingleton&lt;IRateSource, FakeRateSource&gt;();
+})).CreateClient();</code></pre>
   </article>
 
   <article class="tip">
@@ -3889,6 +4037,200 @@ if (builder.Environment.IsProduction())
   </article>
 </section>
 
+<!-- ============ FLAGS ============ -->
+<section class="sec" id="flags">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>Feature flags</h2>
+    <p>A feature flag lets you ship code with a new feature switched off, then turn it on for some users or everyone without another deploy. Used well, flags make releases calmer. Left to pile up, they turn every screen into a maze of if statements.</p>
+  </div>
+
+  <article class="tip">
+    <h3>Three kinds of flag, three lifetimes</h3>
+    <p>Decide what kind of flag you are adding before you add it, because the kind decides how long it should live. A release toggle hides unfinished work so you can merge it early, and is deleted once the feature ships. A permission toggle shows a feature only to some users, such as staff with a security right or a beta group of brokers, and can stay for years. A kill switch lets operations turn a risky part off straight away, without a deploy, and stays as long as the risk does.</p>
+    <p class="why"><b>Why</b>Each kind needs a different owner and a different end. A release toggle that is never removed becomes dead code nobody dares to delete. A kill switch that someone tidies away is missing on the night a third-party service starts failing and you need to switch it off.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Kind</th><th>Who flips it</th><th>How long it lives</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td>Release toggle</td><td>Developers, at release</td><td>Weeks. Removed once fully on</td><td>New loan summary page</td></tr>
+        <tr><td>Permission toggle</td><td>Admins, per user or group</td><td>Long term</td><td>Bulk settlement tool for senior staff</td></tr>
+        <tr><td>Kill switch</td><td>Operations, during an incident</td><td>As long as the risk exists</td><td>Turn off live valuation calls</td></tr>
+      </tbody>
+    </table></div>
+  </article>
+
+  <article class="tip">
+    <h3><code>Microsoft.FeatureManagement</code> in ASP.NET Core</h3>
+    <p>The <code>Microsoft.FeatureManagement.AspNetCore</code> package reads flags from configuration, by default from the <code>FeatureManagement</code> section of appsettings (version 4 also reads the newer <code>feature_management</code> format). Register it with <code>builder.Services.AddFeatureManagement()</code>, then ask <code>IFeatureManager.IsEnabledAsync("Name")</code> in code, or put <code>[FeatureGate("Name")]</code> on an MVC controller, action or Razor page, which returns 404 while the flag is off. For a minimal API endpoint, inject <code>IFeatureManager</code> into the handler and check it there. A flag can be a plain <code>true</code> or <code>false</code>, or use a filter: <code>Percentage</code>, <code>TimeWindow</code> (on between two dates) or <code>Targeting</code> (named users, groups and a rollout percentage). Percentage and TimeWindow are added for you. Targeting needs <code>.WithTargeting()</code>, which by default takes the user id from <code>HttpContext.User.Identity.Name</code> and the groups from role claims.</p>
+    <p class="why"><b>Why</b>Because flags are ordinary configuration, everything in the <a href="#tip-config-reload-on-change-and-ioptionsmonitor">configuration layers</a> chapter applies: an App Service setting can turn a flag off, and a reloaded file changes it without a restart. Targeting decides from the user id, so a broker who saw the new page on one request sees it on the next. The plain Percentage filter knows nothing about the user, so use Targeting when the same person must get the same answer every time.</p>
+    <figure class="viz" id="v-ff-rollout">
+      <div class="viz-bar"><span class="viz-label">Live model · who sees the new loan summary</span>
+        <div class="seg" role="group" aria-label="Flag mode"><button type="button" data-m="off" aria-pressed="false">Off</button><button type="button" data-m="right" aria-pressed="false">Users with the right</button><button type="button" data-m="pct" aria-pressed="true">Targeting %</button><button type="button" data-m="all" aria-pressed="false">Everyone</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="row-ctl ff-ctl">
+          <label for="ff-pct" id="ff-pct-wrap" class="ff-pct">Rollout <output id="ff-pct-out" class="mono">25%</output><input type="range" id="ff-pct" min="0" max="100" step="5" value="25"></label>
+          <button class="btn ff-kill" type="button" id="ff-kill" aria-pressed="false">Kill switch</button>
+        </div>
+        <div class="ff-grid" id="ff-grid" role="list" aria-label="Brokers"></div>
+        <div class="ff-foot">
+          <div class="stat" aria-live="polite"><b id="ff-n">0</b> of 40 see the feature</div>
+          <span class="pill" id="ff-state"></span>
+        </div>
+        <p class="ff-legend"><span class="ff-key ff-key-on"></span>sees the feature <span class="ff-key ff-key-r"></span>has the CanUseNewSummary right <span class="ff-legend-pct">Numbers show each broker's fixed bucket, 0 to 99, from a hash of the user id.</span></p>
+      </div>
+      <p class="cap">Raise the rollout slider: brokers already in stay in, and new ones join, because each bucket never changes. That is how Targeting behaves. The plain Percentage filter picks again on every check. The kill switch wins over every mode until you undo it. Brokers, rights and buckets are illustrative.</p>
+    </figure>
+<pre><code>// appsettings.json
+{
+  "FeatureManagement": {
+    "NewSummary": false,
+    "ValuationV2": {
+      "EnabledFor": [
+        { "Name": "TimeWindow", "Parameters": { "Start": "Mon, 01 Feb 2027 00:00:00 GMT" } }
+      ]
+    },
+    "BrokerBeta": {
+      "EnabledFor": [
+        {
+          "Name": "Targeting",
+          "Parameters": {
+            "Audience": {
+              "Users": [ "broker-1042" ],
+              "Groups": [ { "Name": "BetaBrokers", "RolloutPercentage": 100 } ],
+              "DefaultRolloutPercentage": 20
+            }
+          }
+        }
+      ]
+    }
+  }
+}</code></pre>
+<pre><code class="cs">// Program.cs · package: Microsoft.FeatureManagement.AspNetCore
+builder.Services.AddFeatureManagement()
+    .WithTargeting();                        // only needed for the Targeting filter
+
+app.MapGet("/loans/{id:int}/summary", async (int id, IFeatureManager features) =>
+    await features.IsEnabledAsync("NewSummary")
+        ? Results.Ok(new { id, layout = "v2" })
+        : Results.Ok(new { id, layout = "v1" }));
+
+// ValuationController.cs
+public sealed class ValuationController : Controller
+{
+    [FeatureGate("ValuationV2")]             // 404 while the flag is off
+    public IActionResult Order(int loanId) => View();
+}</code></pre>
+    <p>To read flags from somewhere else, such as a settings table, the library's docs say to register your own <code>IFeatureDefinitionProvider</code> before you call <code>AddFeatureManagement()</code>. Registered after it, yours may never be used. See <a href="#tip-plumbing-tryadd-vs-add-which-registration-wins">TryAdd vs Add</a> in App plumbing.</p>
+  </article>
+
+  <article class="tip">
+    <h3>Safe defaults and one answer per request</h3>
+    <p>Make every flag fail closed: if the flag is missing, has a value you don't recognise, or can't be read, treat it as off. <code>Microsoft.FeatureManagement</code> does not do this for filters: a flag that names a filter which isn't registered, such as a misspelt filter name, throws when it is checked. In ASP.NET Core, inject <code>IFeatureManagerSnapshot</code> where one request checks the same flag in several places. It remembers the first answer for each flag and returns it for the rest of the request. If your flags live in a database table, cache the values for a short time so a page doesn't run one query per check.</p>
+    <p class="why"><b>Why</b>Off is the state the system ran in before the feature existed, so it is the one you know works. Without a snapshot, a config reload halfway through a request can show the new header with the old grid below it, or save data in a shape the next step doesn't expect. A grid that checks a flag on each of 200 rows sends 200 queries to the database when one would do.</p>
+<pre><code class="cs">public sealed class LoanSummaryController(IFeatureManagerSnapshot features) : Controller
+{
+    public async Task&lt;IActionResult&gt; Index(int loanId)
+    {
+        // every check of "NewSummary" in this request gets this same answer
+        bool newSummary = await features.IsEnabledAsync("NewSummary");
+        return View(newSummary ? "SummaryV2" : "Summary", loanId);
+    }
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>A home-grown flag in VB.NET and classic ASP</h3>
+    <p>Older systems often keep flags in a settings table. A tri-state value covers most needs: 0 means off, 1 means only users with a given security right, 2 means everyone. Put the rule in one helper, <code>FeatureIsAvailable(key, right)</code>, and call it everywhere. Inside it, wrap the whole read in a try block, accept only the exact values 0, 1 and 2 with <code>Integer.TryParse</code>, treat anything else as off, and cache the result for a minute.</p>
+    <p class="why"><b>Why</b>One helper means one place to fix and one set of rules for every page. If each page reads the setting its own way, one page treats a blank value as off and another as on, and the feature leaks to people who shouldn't see it.</p>
+<pre><code class="vb">Imports System.Data
+Imports System.Data.SqlClient
+Imports System.Globalization
+Imports System.Runtime.Caching
+
+Public NotInheritable Class FeatureFlags
+    Private Const CacheSeconds As Integer = 60
+
+    ' 0 = off, 1 = only users with the right, 2 = everyone; anything else = off
+    Public Shared Function FeatureIsAvailable(key As String, right As String) As Boolean
+        Select Case GetMode(key)
+            Case 2 : Return True
+            Case 1 : Return UserSession.Current IsNot Nothing AndAlso UserSession.Current.HasRight(right)
+            Case Else : Return False
+        End Select
+    End Function
+
+    Private Shared Function GetMode(key As String) As Integer
+        Dim cacheKey = "flag:" &amp; key
+        Dim cached = MemoryCache.Default.Get(cacheKey)
+        If cached IsNot Nothing Then Return CInt(cached)
+
+        Dim mode As Integer = 0
+        Try
+            Using cn As New SqlConnection(AppDb.ConnectionString)
+                Using cmd As New SqlCommand("SELECT SettingValue FROM dbo.AppSetting WHERE SettingKey = @Key", cn)
+                    cmd.Parameters.Add("@Key", SqlDbType.VarChar, 100).Value = key
+                    cn.Open()
+                    Dim raw = Convert.ToString(cmd.ExecuteScalar(), CultureInfo.InvariantCulture)   ' "" when missing or NULL
+                    Dim parsed As Integer
+                    If Integer.TryParse(raw.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, parsed) _
+                       AndAlso parsed &gt;= 0 AndAlso parsed &lt;= 2 Then
+                        mode = parsed
+                    End If
+                End Using
+            End Using
+        Catch ex As Exception
+            AppLog.Warn("Feature flag " &amp; key &amp; " could not be read; treated as off", ex)
+            mode = 0
+        End Try
+
+        MemoryCache.Default.Set(cacheKey, mode, DateTimeOffset.UtcNow.AddSeconds(CacheSeconds))
+        Return mode
+    End Function
+End Class
+
+' on a page
+If FeatureFlags.FeatureIsAvailable("FEATURE_NEW_SUMMARY_MODE", "CanUseNewSummary") Then
+    pnlNewSummary.Visible = True
+End If</code></pre>
+    <p>Four common mistakes in hand-written flag code:</p>
+    <ul>
+      <li>Error handling around only the fetch.<span class="wy"><b>Why</b>If the try block covers the query but not the conversion, a bad value such as "yes" throws outside it, and the page crashes instead of quietly treating the flag as off.</span></li>
+      <li>A conversion that rounds, such as <code>CInt("1.6")</code> or <code>CLng</code>.<span class="wy"><b>Why</b>A typo of 1.6 becomes 2, and a feature meant for a few staff is switched on for everyone. <code>Integer.TryParse</code> rejects 1.6, so the flag stays off.</span></li>
+      <li>One query per call.<span class="wy"><b>Why</b>A page that checks the flag in a header, a menu and every grid row sends dozens of identical queries for one value that changes perhaps once a month.</span></li>
+      <li>In classic ASP, forgetting <code>rs.Close</code> and <code>Set rs = Nothing</code> on the record set.<span class="wy"><b>Why</b>The record set holds its connection open until the page ends. Under load the connection pool runs dry and every page waits.</span></li>
+    </ul>
+  </article>
+
+  <article class="tip">
+    <h3>Flag debt: owners, end dates and removal</h3>
+    <p>Give every flag a named owner and an end date when you create it, and keep the list somewhere the team can see. Test both paths, on and off, for as long as the flag exists. Once a release toggle has been fully on for a while with no problems, delete the old branch, the flag check and the setting itself in one change.</p>
+    <p class="why"><b>Why</b>Each flag doubles the number of ways a screen can behave. Ten forgotten flags give over a thousand combinations nobody has tested. A path that only runs when a flag is off breaks quietly, and you find out on the day someone flips it back during an incident.</p>
+<pre><code class="cs">public static class Flags
+{
+    // release toggle · owner: lending team · remove by 31/03/2027
+    public const string NewSummary = "NewSummary";
+}
+
+sealed class FakeFeatures(bool on) : IFeatureManagerSnapshot   // adds no members to IFeatureManager
+{
+    public Task&lt;bool&gt; IsEnabledAsync(string feature) => Task.FromResult(on);
+    public Task&lt;bool&gt; IsEnabledAsync&lt;TContext&gt;(string feature, TContext context) => Task.FromResult(on);
+    public async IAsyncEnumerable&lt;string&gt; GetFeatureNamesAsync() { await Task.CompletedTask; yield break; }
+}
+
+[Theory]
+[InlineData(true, "SummaryV2")]
+[InlineData(false, "Summary")]
+public async Task Summary_view_follows_the_flag(bool on, string expected)
+{
+    var controller = new LoanSummaryController(new FakeFeatures(on));
+    var result = (ViewResult)await controller.Index(1042);
+    Assert.Equal(expected, result.ViewName);
+}</code></pre>
+  </article>
+</section>
+
 <!-- ============ OBSERVABILITY ============ -->
 <section class="sec" id="observability">
   <div class="sec-head">
@@ -4403,6 +4745,230 @@ app.MapPut("/api/v1/loans/{id:int}", async Task&lt;Results&lt;NoContent, NotFoun
     await db.SaveChangesAsync();
     return TypedResults.NoContent();
 });</code></pre>
+  </article>
+</section>
+
+<!-- ============ CONTRACTS ============ -->
+<section class="sec" id="contracts">
+  <div class="sec-head">
+    <span class="lvl int">Intermediate</span>
+    <h2>API contracts</h2>
+    <p>An API contract is the written promise your API makes to every client. Write it down, generate it from the code, and check it in CI, so a change that would break a broker's system fails your build first instead of failing in production.</p>
+  </div>
+
+  <article class="tip">
+    <h3>What an API contract is, and who needs one</h3>
+    <p>A contract lists everything a client relies on: the endpoints, the shape of each request and response, the status codes, the error format, how callers sign in, and behaviour such as paging and idempotency. For an HTTP API it is usually an OpenAPI document: a JSON or YAML file that people can read and tools can check. XML partners use an XSD or WSDL file for the same job (see <a href="#serialization">JSON &amp; XML</a>), and queues use message schemas (see <a href="#messaging">Messaging</a>).</p>
+    <p class="why"><b>Why</b>Without a written contract, the code is the contract. Any refactor, such as renaming a property or a route, quietly changes the promise, and the first sign is a broker's system failing after your release. A document gives both sides one place to check, and lets tools spot the change before it ships.</p>
+    <p>Write one for any client you don't deploy together with: another team's service, a broker integration, a third party, or a mobile app that people update whenever they like. A page that ships in the same release as its own API can manage without one. The rules for changing a contract safely are in <a href="#apidesign">API design</a>.</p>
+<pre><code>openapi: 3.1.1
+info:
+  title: Loans API
+  version: v1
+paths:
+  /api/loans/{id}:
+    get:
+      operationId: GetLoan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: The loan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoanDto' }
+        '404':
+          description: No such loan for this broker
+components:
+  schemas:
+    LoanDto:
+      type: object
+      required: [id, applicant, amount, status]
+      properties:
+        id:        { type: integer }
+        applicant: { type: string }
+        amount:    { type: number }
+        status:    { type: string, enum: [Draft, Submitted, Approved] }</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Code-first or contract-first</h3>
+    <p>There are two ways to arrive at the document. Code-first: you write the endpoints and DTOs, and the framework generates the OpenAPI document from them. Contract-first: you write the document first, agree it with the people who will call the API, and then build the server and the clients to match it.</p>
+    <p class="why"><b>Why</b>The choice decides who can start work, and when. With code-first, a client team waits for your endpoints before it knows the shape. With contract-first, both sides build at the same time against the agreed file, and an argument about a field name costs a comment in review. Found after release, the same argument costs a rewrite on both sides.</p>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>Code-first</th><th>Contract-first</th></tr></thead>
+      <tbody>
+        <tr><td>Source of truth</td><td>The C# endpoints and DTOs</td><td>The OpenAPI file</td></tr>
+        <tr><td>First step</td><td>Write the endpoint</td><td>Write and review the document</td></tr>
+        <tr><td>Client teams can start</td><td>Once the endpoint exists</td><td>As soon as the document is agreed</td></tr>
+        <tr><td>Speed for one team</td><td>Fastest</td><td>Slower to start</td></tr>
+        <tr><td>Main risk</td><td>A code change alters the contract without anyone deciding to</td><td>The code drifts from the file unless a test compares them</td></tr>
+        <tr><td>Good fit</td><td>One team owns both sides</td><td>Third parties, several teams, both sides built in parallel</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li>Pick code-first when one team owns the API and every client, such as an internal API behind your own web app.<span class="wy"><b>Why</b>The same people change both sides in the same release, so a separate design step adds meetings and catches little.</span></li>
+      <li>Pick contract-first when a partner or another team builds against you, especially when both sides start at once.<span class="wy"><b>Why</b>The partner can write and test their client against the agreed file, or a mock built from it, while your endpoints are still being written.</span></li>
+      <li>Either way, commit the document and check it in CI (two tips down).<span class="wy"><b>Why</b>Code-first needs it to notice accidental changes, and contract-first needs it to prove the code still matches the agreed file.</span></li>
+    </ul>
+  </article>
+
+  <article class="tip">
+    <h3>Generate the OpenAPI document from your endpoints <span class="ver">AddOpenApi .NET 9 · OpenAPI 3.1 default .NET 10</span></h3>
+    <p>From .NET 9, ASP.NET Core builds the document itself with the <code>Microsoft.AspNetCore.OpenApi</code> package. Call <code>builder.Services.AddOpenApi()</code> and <code>app.MapOpenApi()</code>, and the document is served at <code>/openapi/v1.json</code>. The web API template stopped including Swashbuckle in .NET 9; it still works as a package you add yourself. From .NET 10 the document uses OpenAPI 3.1 by default, and from .NET 11 it uses 3.2. Set <code>options.OpenApiVersion</code> when a partner's tools, or your own diff tool and client generator, need an older version. For the file written at build time, pass <code>--openapi-version</code> in the <code>OpenApiGenerateDocumentsOptions</code> property.</p>
+    <p class="why"><b>Why</b>The document only knows what the endpoints declare. A handler that returns a plain <code>IResult</code> appears with no response body and no error codes, so a generated client gets nothing useful, and readers can't see that a 404 is possible.</p>
+    <ul>
+      <li>Declare results with <code>TypedResults</code> and <code>Results&lt;…&gt;</code>, or add <code>.Produces&lt;T&gt;()</code> and <code>.ProducesProblem()</code> when a handler returns <code>IResult</code>.<span class="wy"><b>Why</b>Each declared result becomes a documented response with its schema. A result you don't declare is invisible to client authors and to client generators.</span></li>
+      <li><code>.WithName("GetLoan")</code> sets the operationId.<span class="wy"><b>Why</b>Generators such as NSwag turn the operationId into the client's method name. Treat it as part of the contract: renaming it renames a method in every generated client.</span></li>
+      <li><code>.WithSummary</code> and <code>.WithDescription</code> add the text a client developer reads.<span class="wy"><b>Why</b>One sentence on when a 404 or 409 comes back saves a partner's developer from guessing, or from emailing you to ask.</span></li>
+      <li>Add <code>Microsoft.Extensions.ApiDescription.Server</code> to write the document during <code>dotnet build</code>, and set <code>OpenApiDocumentsDirectory</code> so it lands next to the project file, where it can be committed.<span class="wy"><b>Why</b>A committed file shows every contract change in the pull request, where reviewers see it, and gives CI a file to compare.</span></li>
+      <li>Build-time generation starts your app's entry point with a mock server. Skip startup code that needs real systems when the entry assembly is <code>GetDocument.Insider</code>.<span class="wy"><b>Why</b>Startup code that reads secrets or talks to a database can fail the build on a CI agent that has no access to them.</span></li>
+    </ul>
+<pre><code class="cs">var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddOpenApi();                                   // document name "v1"
+
+if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
+    builder.Configuration.AddAzureKeyVault(new Uri(builder.Configuration["VaultUri"]!), new DefaultAzureCredential());
+
+var app = builder.Build();
+if (app.Environment.IsDevelopment())
+    app.MapOpenApi();                                            // GET /openapi/v1.json
+
+app.MapGet("/api/loans/{id:int}", async Task&lt;Results&lt;Ok&lt;LoanDto&gt;, NotFound&gt;&gt; (int id, LoanService svc) =>
+{
+    var loan = await svc.FindAsync(id);
+    if (loan is null) return TypedResults.NotFound();
+    return TypedResults.Ok(loan);
+})
+.WithName("GetLoan")                                             // operationId
+.WithSummary("Get one loan")
+.WithDescription("Returns 404 when the loan doesn't exist or belongs to another broker.");
+
+// a handler that returns IResult: declare its responses by hand
+app.MapGet("/api/loans/{id:int}/valuation", (int id, ValuationService svc) => svc.GetResult(id))
+    .WithName("GetValuation")
+    .Produces&lt;ValuationDto&gt;(StatusCodes.Status200OK)
+    .ProducesProblem(StatusCodes.Status404NotFound);</code></pre>
+<pre><code class="xml">&lt;PropertyGroup&gt;
+  &lt;OpenApiGenerateDocumentsOnBuild&gt;true&lt;/OpenApiGenerateDocumentsOnBuild&gt;
+  &lt;!-- write Loans.Api.json next to the .csproj so it can be committed --&gt;
+  &lt;OpenApiDocumentsDirectory&gt;$(MSBuildProjectDirectory)&lt;/OpenApiDocumentsDirectory&gt;
+&lt;/PropertyGroup&gt;
+&lt;ItemGroup&gt;
+  &lt;PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.*"&gt;
+    &lt;PrivateAssets&gt;all&lt;/PrivateAssets&gt;
+    &lt;IncludeAssets&gt;runtime; build; native; contentfiles; analyzers; buildtransitive&lt;/IncludeAssets&gt;
+  &lt;/PackageReference&gt;
+&lt;/ItemGroup&gt;</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Generate clients from the contract</h3>
+    <p>A client generator reads the OpenAPI document and writes the C# client for you: a method per operation and a class per schema. NSwag and Microsoft's Kiota are the usual choices. Refit works differently: you write a C# interface with attributes and Refit builds the class behind it at build time. Nothing is read from the document, so a Refit client is only as correct as the interface you typed. Whichever you use, let <code>IHttpClientFactory</code> supply the <code>HttpClient</code> (see <a href="#plumbing">App plumbing</a>).</p>
+    <p class="why"><b>Why</b>Hand-written <code>HttpClient</code> code is a copy of the contract made by hand. When the API changes, nothing tells you the copy is out of date: it compiles, then fails at run time, often as a null where a value used to be. A client regenerated from the new document changes with it, so a renamed or removed field becomes a compile error in the client's build.</p>
+    <ul>
+      <li>Regenerate the client from a committed copy of the document, in a script or a build step, and never edit the generated files.<span class="wy"><b>Why</b>A generated client that someone patched by hand drifts just like hand-written code, and the next regeneration wipes the patch.</span></li>
+      <li>Kiota's generated client takes a request adapter, and the adapter can wrap an <code>HttpClient</code> from the factory. NSwag's generated class takes an <code>HttpClient</code> as well.<span class="wy"><b>Why</b>The factory pools connections and is the one place to add retry handlers. A client that creates its own <code>HttpClient</code> misses both.</span></li>
+      <li>Choose Refit for a few calls to an API that publishes no document.<span class="wy"><b>Why</b>There is nothing to generate from, and a short interface is easier to read than raw <code>HttpClient</code> calls.</span></li>
+    </ul>
+<pre><code># Kiota: generate a C# client from the committed document
+kiota generate -l CSharp -c LoansClient -n Broker.Integration.Loans -d contracts/Loans.Api.json -o ./LoansClient</code></pre>
+<pre><code class="cs">// Refit: you write the interface, Refit writes the class behind it
+public interface ILoansApi
+{
+    [Get("/api/loans/{id}")]
+    Task&lt;LoanDto&gt; GetLoanAsync(int id, CancellationToken ct = default);
+}
+
+builder.Services.AddRefitClient&lt;ILoansApi&gt;()                    // Refit.HttpClientFactory package
+    .ConfigureHttpClient(c => c.BaseAddress = new Uri("https://loans.example.com/"));</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Catch breaking changes before deploy</h3>
+    <p>Commit the generated document, then have CI compare it with the document from your last release, which is what clients are using today. An OpenAPI diff tool such as oasdiff reads both files and lists every change, sorted into breaking and non-breaking, and its breaking-change check fails the build when it finds one. With no diff tool, a snapshot test does the basic job: it fetches the document from the app in a test and compares it with a committed copy, so any contract change fails until someone updates that copy on purpose.</p>
+    <p class="why"><b>Why</b>A rename looks harmless in code review: one property in one record. The reviewer reads C#, while the client reads JSON. The document diff says what the client will see, such as a response field removed, and a build that fails on it can't be waved through by accident.</p>
+    <figure class="viz" id="v-ac-diff">
+      <div class="viz-bar"><span class="viz-label">Live model · will this change break clients?</span>
+        <div class="seg" role="group" aria-label="Contract change"><button type="button" data-m="addopt" aria-pressed="false">Add optional field</button><button type="button" data-m="rename" aria-pressed="true">Rename field</button><button type="button" data-m="required" aria-pressed="false">Make optional field required</button><button type="button" data-m="type" aria-pressed="false">int → string</button><button type="button" data-m="endpoint" aria-pressed="false">Remove endpoint</button><button type="button" data-m="enum" aria-pressed="false">Add enum value</button></div>
+      </div>
+      <div class="viz-stage">
+        <div class="ac-cols">
+          <div class="ac-pane"><div class="ac-h">Before · <span id="ac-where"></span></div><div class="sqlout ac-code" id="ac-before"></div></div>
+          <div class="ac-pane"><div class="ac-h">After</div><div class="sqlout ac-code" id="ac-after"></div></div>
+        </div>
+        <div class="ac-out">
+          <div class="ac-card" id="ac-c1"><div class="ac-h">Old client</div><span class="pill" id="ac-cl-pill"></span><p id="ac-cl-txt"></p></div>
+          <div class="ac-card" id="ac-c2"><div class="ac-h">CI diff</div><span class="pill" id="ac-ci-pill"></span><p id="ac-ci-txt"></p></div>
+          <div class="ac-card" id="ac-c3"><div class="ac-h">Safe way</div><p id="ac-safe"></p></div>
+        </div>
+      </div>
+      <p class="cap">Illustrative schema excerpts in a shortened OpenAPI form. Red lines (−) are removed and green lines (+) are added. The CI verdict is what an OpenAPI diff tool reports when it compares the two documents.</p>
+    </figure>
+    <ul>
+      <li>Compare with the released document, and keep a copy of it from each release.<span class="wy"><b>Why</b>Several small commits can add up to a break. A check against the previous commit only sees each small step, and each one can look fine on its own.</span></li>
+      <li>When the diff flags a break you really mean to make, that is the signal to publish a v2 beside v1 (see <a href="#apidesign">API design</a>).<span class="wy"><b>Why</b>Overriding the check ships the break to every client on the same day. A new version lets each one move when it is ready.</span></li>
+    </ul>
+<pre><code># CI, after dotnet build has written src/Loans.Api/Loans.Api.json
+oasdiff breaking contracts/released/Loans.Api.json src/Loans.Api/Loans.Api.json --fail-on ERR</code></pre>
+<pre><code class="cs">// snapshot test: fails whenever the contract changes until the committed copy is updated
+public sealed class OpenApiContractTests(WebApplicationFactory&lt;Program&gt; factory)
+    : IClassFixture&lt;WebApplicationFactory&lt;Program&gt;&gt;
+{
+    [Fact]
+    public async Task Document_matches_the_committed_contract()
+    {
+        string actual = await factory.CreateClient().GetStringAsync("/openapi/v1.json");
+        string expected = await File.ReadAllTextAsync("contracts/openapi.v1.json");   // copied to the test output
+        Assert.Equal(Normalise(expected), Normalise(actual));
+    }
+
+    static string Normalise(string json) => JsonNode.Parse(json)!.ToJsonString();   // ignores whitespace
+}</code></pre>
+  </article>
+
+  <article class="tip">
+    <h3>Consumer-driven contract tests and retiring old versions</h3>
+    <p>A consumer-driven contract test turns each client's real expectations into a test the API must pass. With PactNet, the client's test suite describes the requests it sends and the parts of the response it reads, runs them against a mock server, and saves them as a pact file. The API's build then replays every pact file against the real API and fails if any client's expectation no longer holds. Teams usually share pact files through a Pact Broker server.</p>
+    <p class="why"><b>Why</b>An OpenAPI diff says what changed, but it can't say who uses it. A pact records which client reads which field, so you know that removing a field breaks the broker portal and nothing else, or that nobody reads it and the removal is safe.</p>
+    <p>It pays off when several consumers, owned by different teams, change often. For a single client, or a third party that will never run your tests, it is overkill: the document diff gives most of the safety for far less setup.</p>
+    <p>When v2 is live, warn v1 callers in every v1 response. The <code>Deprecation</code> header (RFC 9745) says the endpoint is deprecated and since when. The Sunset header (RFC 8594) gives the date after which it may stop working. A <code>Link</code> header can point to the migration guide.</p>
+    <ul>
+      <li>Send the headers from the day v2 ships, months before the sunset date.<span class="wy"><b>Why</b>Partners plan their work months ahead. A date they learn about two weeks out is a date they miss.</span></li>
+      <li>Log who still calls v1, and contact them before you remove it.<span class="wy"><b>Why</b>Many clients never read response headers. The logs show exactly who would break, so you can call them before the date instead of after.</span></li>
+    </ul>
+<pre><code class="cs">// consumer side, in the broker portal's tests (PactNet)
+var pact = Pact.V4("BrokerPortal", "LoansApi", new PactConfig()).WithHttpInteractions();
+
+pact.UponReceiving("a request for loan 42")
+    .Given("loan 42 exists")
+    .WithRequest(HttpMethod.Get, "/api/loans/42")
+    .WillRespond()
+    .WithStatus(HttpStatusCode.OK)
+    .WithJsonBody(new { id = 42, applicant = Match.Type("Jane Citizen") });   // only the fields this client reads
+
+await pact.VerifyAsync(async ctx =>
+{
+    var api = RestService.For&lt;ILoansApi&gt;(ctx.MockServerUri.ToString());
+    LoanDto loan = await api.GetLoanAsync(42);
+    Assert.Equal("Jane Citizen", loan.Applicant);
+});</code></pre>
+<pre><code class="cs">// provider side: warn every v1 caller
+var v1 = app.MapGroup("/api/v1").AddEndpointFilter(async (ctx, next) =>
+{
+    var headers = ctx.HttpContext.Response.Headers;
+    headers["Deprecation"] = "@1796083200";                          // 1 Dec 2026, as Unix seconds
+    headers["Sunset"] = "Wed, 30 Jun 2027 23:59:59 GMT";
+    headers["Link"] = "&lt;https://developer.example.com/loans/v2&gt;; rel=\"deprecation\"";
+    return await next(ctx);
+});</code></pre>
+<pre><code>HTTP/1.1 200 OK
+Deprecation: @1796083200
+Sunset: Wed, 30 Jun 2027 23:59:59 GMT
+Link: &lt;https://developer.example.com/loans/v2&gt;; rel="deprecation"</code></pre>
   </article>
 </section>
 
@@ -5469,7 +6035,8 @@ QUIZ['async'] = [
 QUIZ['plumbing'] = [
   { q: 'A singleton service takes a scoped service in its constructor. What is the risk?', options: ['The app refuses to compile', 'The scoped service is created again on every call', 'The singleton becomes scoped automatically', 'The singleton holds one instance forever, so data from one request can leak into the next'], answer: 3, why: 'This is a captive dependency. A shared object holding one request’s data can show it to the next user, and two requests using it at once can corrupt it.' },
   { q: 'Why is calling new HttpClient() for every request a problem under load?', options: ['HttpClient is not thread-safe', 'Each one opens a new connection, and disposed sockets linger in TIME_WAIT until you run out of ports', 'It ignores the timeout you set', 'It can only send GET requests'], answer: 1, why: 'A machine only has so many ports, and new connections need slow TCP and TLS handshakes. IHttpClientFactory pools and recycles handlers instead.' },
-  { q: 'Why use a message template in logging instead of string interpolation?', options: ['Interpolated strings can’t contain numbers', 'Templates make log files smaller on disk', 'The values become searchable fields, and nothing is formatted when the log level is off', 'Templates are the only way to log exceptions'], answer: 2, why: 'Logs get searched, not read. A named field lets you filter on LoanId = 1042 exactly, instead of text-searching messages.' }
+  { q: 'Why use a message template in logging instead of string interpolation?', options: ['Interpolated strings can’t contain numbers', 'Templates make log files smaller on disk', 'The values become searchable fields, and nothing is formatted when the log level is off', 'Templates are the only way to log exceptions'], answer: 2, why: 'Logs get searched, not read. A named field lets you filter on LoanId = 1042 exactly, instead of text-searching messages.' },
+  { q: 'A library calls TryAddSingleton<IRateSource, DefaultRateSource>(). Your app needs CachedRateSource to win. What works?', options: ['Call TryAddSingleton with CachedRateSource after the library call', 'Register CachedRateSource with AddSingleton before the library call', 'Register CachedRateSource as scoped so it outranks the singleton', 'Nothing, because a TryAdd registration cannot be overridden'], answer: 1, why: 'TryAdd only adds when nothing is registered for that service type yet. Register yours first and the library adds nothing. A TryAdd that runs after the library call is skipped without any error.' }
 ];
 
 QUIZ['money'] = [
@@ -5673,6 +6240,18 @@ QUIZ['analyzers'] = [
   { q: 'An old repo has 600 analyzer warnings. The team wants new code to stop adding CA2016 and RS0030 problems from today. What should they set?', options: ['WarningsAsErrors with CA2016 and RS0030', 'TreatWarningsAsErrors set to true for the repo', 'AnalysisMode set to All, so CA2016 and RS0030 run', 'Severity none for every rule except CA2016 and RS0030'], answer: 0, why: 'WarningsAsErrors fails the build only for the listed ids, so the old warnings stay warnings while they are fixed. TreatWarningsAsErrors would fail the build on all 600 at once.' },
   { q: 'An API builds with no warnings, yet one server writes amounts as 1234,50 in an export. Which change would have flagged amount.ToString("F2")?', options: ['Raising CA2016 to warning', 'Setting EnforceCodeStyleInBuild to true', 'Raising CA1305 to warning', 'Adding CA2007 to WarningsAsErrors'], answer: 2, why: 'CA1305 reports calls that have an IFormatProvider overload but don\u2019t use it. It is off by default, so the culture-dependent ToString passed the build.' },
   { q: 'One line reads .Result on a task already known to be complete, and CA1849 is a warning. What is the best way to quiet it?', options: ['Set CA1849 to none in the repo\u2019s root .editorconfig file', 'Wrap that line in a pragma disable and restore, with a reason', 'Set AnalysisMode to None in that project\u2019s csproj file', 'Add CA1849 to NoWarn in that project\u2019s csproj file'], answer: 1, why: 'A scoped pragma with a reason silences only that line and records the decision. The other options switch the check off for code where it would catch real blocking waits.' }
+];
+
+QUIZ['flags'] = [
+  { q: 'A third-party valuation service starts timing out at 9 pm. What does a kill switch give you?', options: ['Automatic retries until the service recovers', 'A way to turn the valuation feature off at once, without a deploy', 'A rollback of the last release to the previous version', 'A cache that serves old valuations while the service is down'], answer: 1, why: 'A kill switch is a flag operations can flip straight away. The risky feature stops being used immediately, with no build or deploy in the way.' },
+  { q: 'Why inject IFeatureManagerSnapshot in a page that checks the same flag in several places?', options: ['It reads flags faster by skipping configuration', 'It turns every flag off when the database is down', 'It lets each user pick their own flag values', 'It keeps one answer per flag for the whole request'], answer: 3, why: 'The snapshot remembers the first answer for each flag during a request. A config reload halfway through cannot leave the page half old and half new.' },
+  { q: 'A settings row should hold 1 (staff with the right) but holds 1.6 by mistake. The helper reads it with CInt. What happens?', options: ['CInt rounds it to 2, so everyone sees the feature', 'CInt throws, so the page shows an error message', 'CInt truncates it to 1, so only staff see it', 'CInt returns 0, so the feature stays off for all'], answer: 0, why: 'CInt rounds to the nearest whole number (a half goes to the even number), so 1.6 becomes 2, which means everyone. Integer.TryParse rejects 1.6, and the safe default keeps the flag off.' }
+];
+
+QUIZ['contracts'] = [
+  { q: 'A colleague renames LoanDto.Applicant to ApplicantName and the code review passes. What is most likely to stop this break before deploy?', options: ['Unit tests for the loan service class', 'Diffing the OpenAPI document in CI', 'Nullable reference types in the DTO project', 'A [Required] attribute on the renamed property'], answer: 1, why: 'The C# change looks harmless. The document diff shows what clients will see, a response field removed, and fails the build on it.' },
+  { q: 'When is contract-first worth its slower start?', options: ['A page that calls its own API in the same release', 'A prototype that only one developer will ever call', 'An internal admin endpoint owned by the same team', 'A broker partner building in parallel with you'], answer: 3, why: 'Both sides can build at once against the agreed document, and disagreements about the shape surface in review instead of after release.' },
+  { q: 'Why is adding a new value to a response enum, such as Settled, marked risky?', options: ['Old clients may throw on a value they never saw', 'The OpenAPI document is no longer valid JSON', 'The server starts rejecting requests that still send Draft', 'Existing loans lose their status in the database'], answer: 0, why: 'The schema change is valid, but a client that maps the text to a C# enum, or switches over every known value, fails or falls into a default branch.' }
 ];
 
 // ---- js/app.js ----
@@ -8564,6 +9143,229 @@ function seg(root, attr, onPick) {
   render(false);
 })();
 
+/* ---------- feature flag rollout ---------- */
+(() => {
+  const root = $('#v-ff-rollout');
+  if (!root) return;
+  const grid = $('#ff-grid'), nEl = $('#ff-n'), stateEl = $('#ff-state'), killBtn = $('#ff-kill');
+  const pct = $('#ff-pct'), pctOut = $('#ff-pct-out'), pctWrap = $('#ff-pct-wrap');
+  // FNV-1a: same id always lands in the same 0-99 bucket
+  const bucket = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h % 100; };
+  const RIGHTS = new Set([2, 7, 11, 16, 19, 24, 30, 35, 38]);
+  const users = Array.from({ length: 40 }, (_, i) => {
+    const n = i + 1, id = 'broker-' + (1000 + n);
+    return { n, id, b: bucket(id), right: RIGHTS.has(n), on: false };
+  });
+  grid.innerHTML = users.map(u =>
+    `<span class="ff-t${u.right ? ' ff-r' : ''}" role="listitem"><span class="ff-id">B${String(u.n).padStart(2, '0')}</span><span class="ff-b">${u.b}</span></span>`).join('');
+  const tiles = $$('.ff-t', grid);
+  let mode = 'pct', killed = false, run = 0;
+
+  function sees(u) {
+    if (killed) return false;
+    if (mode === 'all') return true;
+    if (mode === 'right') return u.right;
+    if (mode === 'pct') return u.b < +pct.value;
+    return false;
+  }
+  function render(animate) {
+    const id = ++run;
+    let count = 0, k = 0;
+    users.forEach((u, i) => {
+      const on = sees(u), t = tiles[i];
+      if (on) count++;
+      t.classList.toggle('ff-on', on);
+      t.classList.remove('ff-flip');
+      if (animate && on !== u.on && !RM) {
+        void t.offsetWidth;   // restart the animation
+        t.style.animationDelay = (k++ * 12) + 'ms';
+        t.classList.add('ff-flip');
+      }
+      u.on = on;
+      t.setAttribute('aria-label', `${u.id}${u.right ? ', has the right' : ''}, bucket ${u.b}: ${on ? 'sees the feature' : 'does not see it'}`);
+    });
+    nEl.textContent = count;
+    root.classList.toggle('ff-mode-pct', mode === 'pct' && !killed);
+    pctWrap.hidden = mode !== 'pct';
+    pctOut.textContent = pct.value + '%';
+    killBtn.textContent = killed ? 'Undo kill switch' : 'Kill switch';
+    killBtn.setAttribute('aria-pressed', String(killed));
+    killBtn.classList.toggle('ghost', killed);
+    const label = { off: 'mode 0 · off', right: 'mode 1 · right only', pct: `rollout ${pct.value}%`, all: 'mode 2 · everyone' }[mode];
+    stateEl.className = 'pill ' + (killed ? 'bad' : count ? 'good' : 'warn');
+    stateEl.textContent = killed ? 'killed by ops · no deploy' : label;
+    if (animate) setTimeout(() => { if (id !== run) return; tiles.forEach(t => t.classList.remove('ff-flip')); }, 900);
+  }
+
+  mode = seg(root, 'm', m => { mode = m; render(true); }) || 'pct';
+  pct.addEventListener('input', () => render(true));
+  killBtn.addEventListener('click', () => { killed = !killed; render(true); });
+  render(false);
+})();
+
+/* ---------- will this change break clients ---------- */
+(() => {
+  const root = $('#v-ac-diff');
+  if (!root) return;
+  // each line: first char ' ' unchanged, '-' only in before, '+' only in after
+  const CASES = {
+    addopt: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '   required: [id, applicant, amount]', '   properties:', '     id:        { type: integer }', '     applicant: { type: string }', '     amount:    { type: number }', '+    brokerRef: { type: string }'],
+      cl: ['good', 'works', 'Old clients skip a field they don\u2019t know, so nothing changes for them.'],
+      ci: ['good', 'non-breaking', 'Reported as an addition. The build passes.'],
+      safe: 'Already safe. Describe the new field in the document so clients know what it means before they use it.'
+    },
+    rename: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '-  required: [id, applicant, amount]', '+  required: [id, applicantName, amount]', '   properties:', '     id:            { type: integer }', '-    applicant:     { type: string }', '+    applicantName: { type: string }', '     amount:        { type: number }'],
+      cl: ['bad', 'breaks', 'The client looks for applicant, finds nothing and shows a blank name. Usually no error is thrown, so nobody notices at first.'],
+      ci: ['bad', 'breaking', 'Response property applicant removed. The build fails.'],
+      safe: 'Keep applicant and add applicantName beside it. Mark applicant as deprecated and remove it only in v2.'
+    },
+    required: {
+      where: 'request CreateLoanRequest',
+      lines: [' CreateLoanRequest:', '-  required: [amount, termMonths]', '+  required: [amount, termMonths, brokerRef]', '   properties:', '     amount:     { type: number }', '     termMonths: { type: integer }', '     brokerRef:  { type: string }'],
+      cl: ['bad', 'breaks', 'Old clients never send brokerRef, so every create request now fails with a 400.'],
+      ci: ['bad', 'breaking', 'Request property brokerRef became required. The build fails.'],
+      safe: 'Keep it optional with a default, such as the broker linked to the caller\u2019s sign-in, or make it required only in v2.'
+    },
+    type: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '   properties:', '     id:         { type: integer }', '-    termMonths: { type: integer }', '+    termMonths: { type: string }'],
+      cl: ['bad', 'breaks', 'The JSON now holds "360" in quotes. System.Text.Json with default options throws a JsonException. The web defaults used by GetFromJsonAsync still read it, but a JavaScript client now gets text, and termMonths + 1 gives "3601".'],
+      ci: ['bad', 'breaking', 'Response property termMonths changed type. The build fails.'],
+      safe: 'Leave termMonths as it is and add a new field with the new type, or change the type in v2.'
+    },
+    endpoint: {
+      where: 'paths',
+      lines: [' paths:', '   /api/loans/{id}:', '     get: { operationId: GetLoan }', '-  /api/loans/{id}/valuation:', '-    get: { operationId: GetValuation }'],
+      cl: ['bad', 'breaks', 'Calls now get a 404, which the client will most likely read as a loan that doesn’t exist.'],
+      ci: ['bad', 'breaking', 'API path removed. The build fails.'],
+      safe: 'Mark it deprecated, send Deprecation and Sunset headers, watch the logs until the calls stop, then remove it.'
+    },
+    enum: {
+      where: 'response LoanDto',
+      lines: [' LoanDto:', '   properties:', '     status:', '       type: string', '-      enum: [Draft, Submitted, Approved]', '+      enum: [Draft, Submitted, Approved, Settled]'],
+      cl: ['warn', 'risky', 'Fine for clients that only show the text. A client that reads status into a C# enum throws on Settled, and an exhaustive switch drops into its default branch.'],
+      ci: ['warn', 'warning', 'Diff tools usually report this as a warning. A check that fails only on errors lets it through.'],
+      safe: 'Tell clients from day one to expect new values and map unknown ones to an Unknown member. Announce a new value before you start sending it.'
+    }
+  };
+  const before = $('#ac-before', root), after = $('#ac-after', root), where = $('#ac-where', root);
+  const clPill = $('#ac-cl-pill', root), clTxt = $('#ac-cl-txt', root);
+  const ciPill = $('#ac-ci-pill', root), ciTxt = $('#ac-ci-txt', root), safe = $('#ac-safe', root);
+  const cards = $$('.ac-card', root);
+  let run = 0;
+
+  function code(lines, hide) {
+    return lines.filter(l => l[0] !== hide).map(l => {
+      const m = l[0], cls = m === '-' ? ' ac-del' : m === '+' ? ' ac-add' : '';
+      return `<span class="ac-ln${cls}">${m === ' ' ? ' ' : m === '-' ? '\u2212' : '+'} ${esc(l.slice(1))}</span>`;
+    }).join('');
+  }
+  function pill(el, [cls, text]) { el.className = 'pill ' + cls; el.textContent = text; }
+  function tone(card, cls) { card.classList.remove('ac-good', 'ac-bad', 'ac-warn'); card.classList.add('ac-' + cls); }
+
+  async function show(k, animate) {
+    const id = ++run, c = CASES[k];
+    where.textContent = c.where;
+    before.innerHTML = code(c.lines, '+');
+    after.innerHTML = code(c.lines, '-');
+    pill(clPill, c.cl); clTxt.textContent = c.cl[2]; tone(cards[0], c.cl[0]);
+    safe.textContent = c.safe;
+    if (animate) {
+      ciPill.className = 'pill'; ciPill.textContent = 'diffing\u2026'; ciTxt.textContent = 'Comparing the released document with this build.';
+      cards[1].classList.remove('ac-good', 'ac-bad', 'ac-warn');
+      cards.forEach((el, i) => { el.classList.remove('pop'); void el.offsetWidth; el.style.animationDelay = (i * 0.08) + 's'; el.classList.add('pop'); });
+      await sleep(450);
+      if (id !== run) return;
+    }
+    pill(ciPill, c.ci); ciTxt.textContent = c.ci[2]; tone(cards[1], c.ci[0]);
+  }
+
+  const first = seg(root, 'm', m => show(m, true));
+  show(first || 'rename', false);
+})();
+
+/* ---------- TryAdd vs Add ---------- */
+(() => {
+  const fig = $('#v-ta-reg'); if (!fig) return;
+  const COL = { DefaultRateSource: 1, CachedRateSource: 2, FakeRateSource: 3 };
+  const short = n => n.replace('RateSource', '');
+  const chip = (n, pop) => `<i class="chip c${COL[n]}${pop ? ' pop' : ''}">${short(n)}</i>`;
+  const S = {
+    app: { steps: [['app', 'add', 'CachedRateSource'], ['library', 'try', 'DefaultRateSource']],
+      cap: "App first: the library's TryAdd sees a registration for IRateSource and adds nothing. CachedRateSource is the only one, so it wins everywhere." },
+    lib: { steps: [['library', 'try', 'DefaultRateSource'], ['app', 'add', 'CachedRateSource']],
+      cap: 'Library first, then the app with Add: GetService returns Cached, because the last registration wins. Both are still registered, so anything that takes IEnumerable<IRateSource> gets the library default as well.' },
+    late: { steps: [['library', 'try', 'DefaultRateSource'], ['app', 'try', 'CachedRateSource']],
+      cap: "The app's TryAdd runs after the library's and is skipped, with no error. The library default wins. Register before the library call, or use Replace." },
+    own: { steps: [], cap: 'Nothing registered yet. Click the calls above in any order and watch what each one does.' }
+  };
+  const WHY = {
+    add: 'Add always appends. GetService takes the last registration; GetServices returns them all.',
+    tryAdded: 'TryAdd added it because nothing was registered for IRateSource yet.',
+    trySkipped: 'TryAdd did nothing, silently: IRateSource already has a registration, whatever its class or lifetime.',
+    enumAdded: 'TryAddEnumerable added it: this exact class was not registered for IRateSource yet. A different class does not block it.',
+    enumSkipped: 'TryAddEnumerable skipped it: this exact class is already registered for IRateSource.',
+    replace: 'Replace removed only the first registration for IRateSource, then added the new one at the end. Call RemoveAll first when there may be several.',
+    replaceEmpty: 'Replace found nothing to remove for IRateSource, so it just added the new one.',
+    removeAll: 'RemoveAll removed every registration for IRateSource.'
+  };
+  const logEl = $('#ta-log'), listEl = $('#ta-list'), outEl = $('#ta-out'), cap = $('#ta-cap');
+  const CALL = { add: 'Add', try: 'TryAdd', enum: 'TryAddEnumerable', replace: 'Replace', removeAll: 'RemoveAll' };
+  let regs = [], log = [], fresh = -1, run = 0;
+
+  function apply(who, op, impl) {
+    let res = 'added', kind = 'good', why = WHY.add;
+    if (op === 'try') {
+      if (regs.length) { res = 'skipped'; kind = 'warn'; why = WHY.trySkipped; } else { regs.push(impl); why = WHY.tryAdded; }
+    } else if (op === 'enum') {
+      if (regs.includes(impl)) { res = 'skipped'; kind = 'warn'; why = WHY.enumSkipped; } else { regs.push(impl); why = WHY.enumAdded; }
+    } else if (op === 'replace') {
+      why = regs.length ? WHY.replace : WHY.replaceEmpty;
+      if (regs.length) res = 'replaced ' + short(regs.shift());
+      regs.push(impl);
+    } else if (op === 'removeAll') {
+      res = 'removed ' + regs.length; regs = []; why = WHY.removeAll;
+    } else regs.push(impl);
+    fresh = kind === 'good' && op !== 'removeAll' ? regs.length - 1 : -1;
+    log.push({ who, call: CALL[op] + '(' + (impl ? short(impl) : '') + ')', res, kind });
+    return why;
+  }
+
+  function render() {
+    logEl.innerHTML = log.length
+      ? log.slice(-8).map(l => `<div><span class="ta-who">${esc(l.who)}</span> ${esc(l.call)} <b class="ta-r ${l.kind}">${esc(l.res)}</b></div>`).join('')
+      : '<div class="ta-who">no calls yet</div>';
+    listEl.innerHTML = regs.length
+      ? '<ol class="ta-list">' + regs.map((r, i) => `<li>${chip(r, i === fresh)}</li>`).join('') + '</ol>'
+      : '<span class="pill">nothing registered</span>';
+    const one = regs.length ? chip(regs[regs.length - 1]) : '<span class="pill bad">null</span>';
+    const all = regs.length ? regs.map(r => chip(r)).join('') : '<span class="pill">empty</span>';
+    outEl.innerHTML = `<div>GetService&lt;IRateSource&gt;()</div><div class="ta-chips">${one}</div>`
+      + `<div>GetServices&lt;IRateSource&gt;()</div><div class="ta-chips">${all}</div>`;
+  }
+
+  async function play(m, instant) {
+    const id = ++run, s = S[m];
+    regs = []; log = []; fresh = -1; render();
+    cap.textContent = s.cap;
+    for (const [who, op, impl] of s.steps) {
+      if (!instant) { await sleep(450); if (id !== run) return; }
+      apply(who, op, impl); render();
+    }
+  }
+
+  $$('#ta-ops button').forEach(b => b.addEventListener('click', () => {
+    run++;
+    cap.textContent = apply('you', b.dataset.op, b.dataset.impl);
+    render();
+  }));
+  play(seg(fig, 'm', m => play(m)), true);
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -8623,7 +9425,10 @@ function seg(root, attr, onPick) {
       const ts = $$('.tip', s), k = ts.filter(t => learned.has(t.id)).length;
       let sm = $('small.nav-n', a);
       if (!sm) { sm = document.createElement('small'); sm.className = 'nav-n'; a.appendChild(sm); }
-      sm.textContent = k ? `${k}/${ts.length}` : '';
+      const all = ts.length && k === ts.length;
+      sm.textContent = all ? '✓' : k ? `${k}/${ts.length}` : '';
+      sm.title = all ? 'Every tip learned' : '';
+      a.classList.toggle('nav-done', !!all);
     });
   }
   function applyFilter() {
@@ -8664,8 +9469,9 @@ function seg(root, attr, onPick) {
   reset.addEventListener('click', () => {
     if (!armed) { reset.textContent = 'Click again to reset'; armed = setTimeout(() => { armed = 0; reset.textContent = 'Reset progress'; }, 3000); return; }
     clearTimeout(armed); armed = 0; reset.textContent = 'Reset progress';
-    learned = new Set(); store.set('learned', []); store.set('quiz', {}); answers = {};
+    learned = new Set(); store.set('learned', []); store.set('quiz', {}); store.set('due', {}); answers = {};
     $$('.quiz').forEach(q => q.dispatchEvent(new Event('repaint'))); refresh();
+    document.dispatchEvent(new Event('dfg:due'));
   });
 
   // quizzes
@@ -8698,7 +9504,11 @@ function seg(root, attr, onPick) {
     }
     box.addEventListener('click', e => {
       const b = e.target.closest('.qz-opt');
-      if (b && !b.disabled) { answers[key(+b.closest('.qz-q').dataset.i)] = +b.dataset.j; store.set('quiz', answers); paint(); }
+      if (b && !b.disabled) {
+        const i = +b.closest('.qz-q').dataset.i;
+        answers[key(i)] = +b.dataset.j; store.set('quiz', answers); paint();
+        document.dispatchEvent(new CustomEvent('dfg:answer', { detail: { key: key(i), ok: +b.dataset.j === qs[i].answer } }));
+      }
       if (e.target.closest('.qz-reset')) { qs.forEach((_, i) => delete answers[key(i)]); store.set('quiz', answers); paint(); }
     });
     box.addEventListener('repaint', paint);
@@ -8857,6 +9667,16 @@ function seg(root, attr, onPick) {
     ['Roslyn', /\bRoslyn\b/, 'The C# and VB.NET compiler platform. Analyzers plug into it and read your code while it compiles.'],
     ['code fix', /\bcode fix(?:es)?\b/i, 'An automatic edit an analyzer offers for its own warning, shown under the light bulb in Visual Studio.'],
     ['documentation ID', /\bdocumentation IDs?\b/i, 'A text name for one type or member, with a prefix for its kind: T: for a type, M: for a method, P: for a property.'],
+    ['feature flag', /\bfeature flags?\b/i, 'A setting that switches a piece of code on or off while the app runs, so a feature can ship hidden and be turned on later without a deploy.'],
+    ['release toggle', /\brelease toggles?\b/i, 'A short-lived flag that hides unfinished work until it is ready. It is deleted once the feature is on for everyone.'],
+    ['kill switch', /\bkill switch(?:es)?\b/i, 'A flag operations can flip to turn a risky feature off straight away, without waiting for a deploy.'],
+    ['targeting', /(?<!-)\btargeting\b/i, 'Turning a feature on for chosen users, groups or a percentage of users, worked out from who the user is so each person gets the same answer every time.'],
+    ['OpenAPI', /\bOpenAPI\b/, 'A standard format, written in JSON or YAML, that describes an HTTP API: its paths, inputs, responses and errors. Tools read it to build documentation, clients and checks.'],
+    ['contract-first', /\bcontract-first\b/i, 'Writing and agreeing the API description before any code, then building the server and the clients to match it.'],
+    ['code-first', /\bcode-first\b/i, 'Writing the API code first and letting the framework generate the API description from it.'],
+    ['consumer-driven contract test', /\bconsumer-driven contract tests?\b/i, 'A test where each client records the requests it sends and the parts of the response it reads, and the API\u2019s build checks that it still meets them.'],
+    ['Sunset header', /\bSunset header\b/i, 'An HTTP response header that gives the date after which an endpoint may stop working, so clients know how long they have to move.'],
+    ['service descriptor', /\bservice descriptors?\b/i, 'One entry in the DI container’s list of registrations: the service type, the class or factory that provides it, and its lifetime.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));
@@ -8997,7 +9817,7 @@ function seg(root, attr, onPick) {
   const QZ = window.QUIZ || {};
   const TERMS = (window.DFG_TERMS || []).slice().sort((a, b) => a[0].localeCompare(b[0], 'en', { sensitivity: 'base' }));
   const secs = $$('main .sec');
-  const chap = s => $('h2', s).textContent.trim();
+  const chap = s => [...$('h2', s).childNodes].filter(n => !(n.nodeType === 1 && n.classList.contains('new-b'))).map(n => n.textContent).join('').trim();
   const titleOf = h => [...h.childNodes].filter(n => !(n.nodeType === 1 && (n.classList.contains('ver') || n.classList.contains('tip-tools')))).map(n => n.textContent).join('').trim();
   const whyOf = t => {
     const w = $('p.why', t) || $('.wy', t); if (!w) return '';
@@ -9012,10 +9832,14 @@ function seg(root, attr, onPick) {
   const row = document.createElement('div');
   row.className = 'st-row';
   row.innerHTML = '<span class="st-lbl">Study tools</span>' +
+    '<button type="button" class="btn ghost" data-st="path">Start here</button>' +
     '<button type="button" class="btn ghost" data-st="review">Review quiz</button>' +
+    '<button type="button" class="btn ghost" data-st="due">Spaced review <b class="st-due" hidden></b></button>' +
+    '<button type="button" class="btn ghost" data-st="flash">Flashcards</button>' +
     '<button type="button" class="btn ghost" data-st="glossary">Glossary</button>' +
     '<button type="button" class="btn ghost" data-st="cheat">Cheat sheet</button>' +
-    '<button type="button" class="btn ghost" data-st="backup">Back up progress</button>';
+    '<button type="button" class="btn ghost" data-st="backup">Back up progress</button>' +
+    '<span class="st-keys">Keys: <kbd>j</kbd> <kbd>k</kbd> next / previous tip, <kbd>l</kbd> mark learned</span>';
   study.appendChild(row);
 
   // one shared panel for all four tools
@@ -9049,7 +9873,7 @@ function seg(root, attr, onPick) {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) close(); });
   row.addEventListener('click', e => {
     const b = e.target.closest('[data-st]'); if (!b) return;
-    ({ review: () => review('studied'), glossary, cheat, backup })[b.dataset.st]();
+    ({ review: () => review('studied'), due: () => review('due'), path, flash, glossary, cheat, backup })[b.dataset.st]();
     $('.st-x', ov).focus();
   });
 
@@ -9060,15 +9884,30 @@ function seg(root, attr, onPick) {
     const withQuiz = secs.filter(s => QZ[s.id] && QZ[s.id].length);
     const studied = withQuiz.filter(s => $('.tip.learned', s) || Object.keys(answered).some(k => k.startsWith(s.id + ':')));
     const from = scope === 'all' || !studied.length ? withQuiz : studied;
-    const qs = shuffle(from.flatMap(s => QZ[s.id].map(q => ({ ...q, sec: s })))).slice(0, 10)
+    const pool = scope === 'due'
+      ? dueNow().map(k => { const [sid, qi] = k.split(':'), s = document.getElementById(sid), q = QZ[sid] && QZ[sid][+qi]; return s && q ? { ...q, sec: s, key: k } : null; }).filter(Boolean)
+      : from.flatMap(s => QZ[s.id].map((q, qi) => ({ ...q, sec: s, key: s.id + ':' + qi })));
+    const qs = shuffle(pool).slice(0, 10)
       .map(q => ({ ...q, order: shuffle(q.options.map((_, j) => j)) }));
-    rv = { qs, i: 0, score: 0, wrong: [], note: scope === 'all' ? 'Questions from every chapter.'
+    if (scope === 'due') {
+      rv = { qs, i: 0, score: 0, wrong: [], scope, note: qs.length
+        ? `${plural(qs.length, 'question')} due. Get one right and it comes back later; get it wrong and it comes back tomorrow.`
+        : '' };
+      open('review', 'Spaced review'); paintReview(); return;
+    }
+    rv = { qs, i: 0, score: 0, wrong: [], scope, note: scope === 'all' ? 'Questions from every chapter.'
       : studied.length ? `Questions from the ${studied.length} chapter${studied.length > 1 ? 's' : ''} you have studied (a tip marked learned or a quiz answered).`
       : 'You have not studied a chapter yet (no tip marked learned, no quiz answered), so these come from every chapter.' };
     open('review', 'Review quiz'); paintReview();
   }
   function paintReview() {
     const { qs, i, score, note } = rv;
+    if (!qs.length) {
+      const next = nextDue();
+      body.innerHTML = `<div class="st-done"><p>Nothing is due right now.</p><p class="st-note">A question you get wrong in a chapter quiz or a review comes back after 1 day. Each time you get it right it waits longer: 3, 7, then 14 days, and then it drops off.${next ? ` Next one is due ${esc(next)}.` : ''}</p>` +
+        '<div class="st-acts"><button type="button" class="btn" data-rv="studied">Review quiz instead</button></div></div>';
+      return;
+    }
     if (i >= qs.length) {
       const redo = [...new Set(rv.wrong)];
       body.innerHTML = `<p class="st-note">${esc(note)}</p><div class="st-done"><span class="stat">Score <b>${score} / ${qs.length}</b></span>` +
@@ -9200,6 +10039,7 @@ function seg(root, attr, onPick) {
     if (opt && !opt.disabled) {
       const q = rv.qs[rv.i], ok = +opt.dataset.j === q.answer;
       if (ok) rv.score++; else rv.wrong.push(q.sec);
+      document.dispatchEvent(new CustomEvent('dfg:answer', { detail: { key: q.key, ok } }));
       $$('.qz-opt', body).forEach(b => { b.disabled = true; if (+b.dataset.j === q.answer) b.classList.add('right'); else if (b === opt) b.classList.add('wrong'); });
       const w = $('.qz-why', body); w.hidden = false; w.className = 'qz-why ' + (ok ? 'ok' : 'no');
       w.innerHTML = `<b>${ok ? 'Right' : 'Not quite'}</b>${esc(q.why)}`;
@@ -9212,6 +10052,144 @@ function seg(root, attr, onPick) {
       if (rb.dataset.rv === 'next') { rv.i++; paintReview(); const f = $('.qz-opt, [data-rv]', body); if (f) f.focus(); }
       else { review(rb.dataset.rv); $('.st-x', ov).focus(); }
     }
+  });
+
+  /* --- spaced review: wrong answers come back after 1, 3, 7, 14 days --- */
+  const DAY = 864e5, STEPS = [1, 3, 7, 14];
+  const writeJSON = (k, v) => { try { localStorage.setItem('dfg.' + k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
+  function dueNow() { const d = readJSON('due', {}), now = Date.now(); return Object.keys(d).filter(k => d[k].at <= now); }
+  function nextDue() {
+    const ats = Object.values(readJSON('due', {})).map(v => v.at).filter(a => a > Date.now());
+    if (!ats.length) return '';
+    const days = Math.ceil((Math.min(...ats) - Date.now()) / DAY);
+    return days <= 1 ? 'tomorrow' : `in ${days} days`;
+  }
+  const dueBadge = $('.st-due', row);
+  function paintDue() { const n = dueNow().length; dueBadge.hidden = !n; dueBadge.textContent = n; }
+  document.addEventListener('dfg:answer', e => {
+    const { key, ok } = e.detail || {}; if (!key) return;
+    const d = readJSON('due', {}), now = Date.now();
+    if (!ok) d[key] = { step: 0, at: now + STEPS[0] * DAY };
+    else if (d[key] && d[key].at <= now) {
+      const s = d[key].step + 1;
+      if (s >= STEPS.length) delete d[key]; else d[key] = { step: s, at: now + STEPS[s] * DAY };
+    }
+    writeJSON('due', d); paintDue();
+  });
+  document.addEventListener('dfg:due', paintDue);
+  document.addEventListener('dfg:restore', paintDue);
+  paintDue();
+
+  /* --- learning path: chapters in order per level, with the next one to read --- */
+  function path() {
+    open('path', 'Start here');
+    const learnedIds = new Set(readJSON('learned', [])), answered = readJSON('quiz', {});
+    const navOrder = $$('.toc a').map(a => document.getElementById(a.getAttribute('href').slice(1))).filter(s => s && s.classList.contains('sec'));
+    const lvlOf = s => { const c = ($('.sec-head .lvl', s) || {}).classList; return !c ? 'int' : c.contains('adv') ? 'adv' : c.contains('tool') ? 'tool' : 'int'; };
+    const routes = [['int', 'Route 1 · Intermediate', 'Everyday C#, data access and the web basics. Start at the top.'],
+      ['adv', 'Route 2 · Advanced', 'Performance, concurrency and reliability. Best after route 1.'],
+      ['tool', 'Any time · Toolbox', 'Tools and debugging tricks to dip into when you need them.']];
+    body.innerHTML = '<p class="st-note">Work down a route in order. A chapter is done when every tip in it is marked learned.</p>' + routes.map(([lv, name, blurb]) => {
+      const list = navOrder.filter(s => lvlOf(s) === lv);
+      const rows = list.map(s => {
+        const ts = $$('.tip', s), k = ts.filter(t => learnedIds.has(t.id)).length;
+        const qn = (QZ[s.id] || []).length, qa = (QZ[s.id] || []).filter((q, i) => answered[s.id + ':' + i] === q.answer).length;
+        return { s, done: ts.length && k === ts.length, info: `${k}/${ts.length} tips` + (qn ? ` · quiz ${qa}/${qn}` : '') };
+      });
+      const next = rows.find(r => !r.done), doneN = rows.filter(r => r.done).length;
+      return `<section class="st-route"><h3>${esc(name)} <span class="st-note">${doneN} of ${rows.length} done</span></h3><p class="st-note">${esc(blurb)}</p>` +
+        (next && lv !== 'tool' ? `<button type="button" class="btn st-cont" data-go="${next.s.id}">${doneN ? 'Continue' : 'Begin'}: ${esc(chap(next.s))}</button>` : '') +
+        `<ol class="st-path">${rows.map(r => `<li class="${r.done ? 'done' : r === next && lv !== 'tool' ? 'next' : ''}"><a href="#${r.s.id}" data-go="${r.s.id}">${esc(chap(r.s))}</a><span>${r.done ? '✓ ' : ''}${esc(r.info)}</span></li>`).join('')}</ol></section>`;
+    }).join('');
+  }
+
+  /* --- flashcards: every glossary term, term on the front, definition on the back --- */
+  let fc = null;
+  function flash() {
+    open('flash', 'Flashcards');
+    fc = { order: TERMS.map((_, i) => i), i: 0, back: false };
+    body.innerHTML = '<p class="st-note">Say the meaning out loud, then flip the card to check. Keys: space flips, arrows move.</p>' +
+      '<button type="button" class="st-card" aria-live="polite"></button>' +
+      '<div class="st-acts st-fc"><button type="button" class="btn ghost" data-fc="prev">Previous</button><span class="st-fcn"></span><button type="button" class="btn ghost" data-fc="shuffle">Shuffle</button><button type="button" class="btn" data-fc="next">Next</button></div>';
+    paintCard();
+  }
+  function paintCard() {
+    const t = TERMS[fc.order[fc.i]], card = $('.st-card', body);
+    card.classList.toggle('back', fc.back);
+    card.innerHTML = fc.back ? `<small>${esc(t[0])}</small><span>${esc(t[2])}</span>` : `<b>${esc(t[0])}</b><small>Click or press space to flip</small>`;
+    $('.st-fcn', body).textContent = `${fc.i + 1} / ${fc.order.length}`;
+  }
+  function fcDo(a) {
+    if (a === 'flip') fc.back = !fc.back;
+    else if (a === 'next' || a === 'prev') { fc.i = (fc.i + (a === 'next' ? 1 : -1) + fc.order.length) % fc.order.length; fc.back = false; }
+    else if (a === 'shuffle') { shuffle(fc.order); fc.i = 0; fc.back = false; }
+    paintCard();
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'flash') return;
+    if (e.target.closest('.st-card')) return fcDo('flip');
+    const b = e.target.closest('[data-fc]'); if (b) fcDo(b.dataset.fc);
+  });
+  document.addEventListener('keydown', e => {
+    if (mode !== 'flash' || ov.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    const a = { ArrowRight: 'next', ArrowLeft: 'prev', ' ': 'flip' }[e.key];
+    if (!a || (e.key === ' ' && e.target.closest && e.target.closest('[data-fc]'))) return;
+    e.preventDefault(); fcDo(a);
+  });
+
+  /* --- what's new: badge chapters added since this browser last saw the guide --- */
+  // one-off: browsers that used the guide before this feature get the latest round marked new
+  const LATEST = ['validation', 'messaging', 'jobs', 'analyzers'];
+  let seen = readJSON('seen', null);
+  if (!seen) {
+    const returning = localStorage.getItem('dfg.learned') !== null || localStorage.getItem('dfg.quiz') !== null;
+    seen = secs.map(s => s.id).filter(id => !(returning && LATEST.includes(id)));
+    writeJSON('seen', seen);
+  }
+  const fresh = secs.filter(s => !seen.includes(s.id));
+  if (fresh.length) {
+    fresh.forEach(s => {
+      const b = '<span class="new-b">New</span>';
+      $('.sec-head h2', s).insertAdjacentHTML('beforeend', ' ' + b);
+      const a = $(`.toc a[href="#${s.id}"]`); if (a) a.insertAdjacentHTML('afterbegin', b + ' ');
+    });
+    row.insertAdjacentHTML('afterbegin', `<button type="button" class="pill good st-new">${plural(fresh.length, 'new chapter')}</button>`);
+    $('.st-new', row).addEventListener('click', () => reveal(document.getElementById(fresh[0].id)));
+    // a chapter counts as seen once its heading has been on screen; the badge stays until the next visit
+    const io = new IntersectionObserver(es => es.forEach(en => {
+      if (!en.isIntersecting) return;
+      const id = en.target.closest('.sec').id, now = readJSON('seen', []);
+      if (!now.includes(id)) { now.push(id); writeJSON('seen', now); }
+      io.unobserve(en.target);
+    }), { threshold: 1 });
+    fresh.forEach(s => io.observe($('.sec-head h2', s)));
+  }
+})();
+
+/* ---------- keyboard: j / k between tips, l marks the current tip learned ---------- */
+(() => {
+  const topOffset = () => { const n = $('.toc'); if (!n) return 12; const r = n.getBoundingClientRect(); return r.top <= 1 && r.height < innerHeight / 3 ? r.bottom + 12 : 12; };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !['j', 'k', 'l'].includes(e.key)) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if ($$('.overlay').some(o => !o.hidden)) return;
+    const vis = $$('main .tip').filter(t => t.offsetParent !== null);
+    if (!vis.length) return;
+    const off = topOffset();
+    // current tip: the last one whose top has reached the reading line
+    let cur = -1;
+    vis.forEach((t, i) => { if (t.getBoundingClientRect().top <= off + 8) cur = i; });
+    if (e.key === 'l') {
+      const t = vis[Math.max(cur, 0)], b = $('.tt-learn', t);
+      if (b) { b.click(); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); }
+      return;
+    }
+    let to;
+    if (e.key === 'j') to = vis[cur + 1];
+    else to = cur >= 0 && vis[cur].getBoundingClientRect().top < off - 8 ? vis[cur] : vis[cur - 1];
+    if (!to) return;
+    e.preventDefault();
+    scrollTo({ top: scrollY + to.getBoundingClientRect().top - off, behavior: RM ? 'instant' : 'smooth' });
   });
 })();
 
