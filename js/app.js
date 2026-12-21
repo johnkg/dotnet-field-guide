@@ -1,5 +1,16 @@
 (() => {
-const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motion = document.getElementById('less-motion');
+const preference = matchMedia('(prefers-reduced-motion: reduce)');
+let RM = preference.matches;
+function syncMotion() {
+  RM = preference.matches || motion.checked;
+  motion.disabled = preference.matches;
+  document.documentElement.classList.toggle('still', RM);
+}
+motion.checked = RM;
+syncMotion();
+motion.addEventListener('change', syncMotion);
+preference.addEventListener('change', () => { motion.checked = preference.matches; syncMotion(); });
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const sleep = ms => new Promise(r => setTimeout(r, RM ? 0 : ms));
@@ -364,8 +375,9 @@ function seg(root, attr, onPick) {
   btn.addEventListener('click', () => { userPaused = playing; setPlaying(!playing); });
   pr.addEventListener('input', () => pro.textContent = pr.value);
   cr.addEventListener('input', () => cro.textContent = cr.value);
-  if (!RM && 'IntersectionObserver' in window) {
-    new IntersectionObserver(es => es.forEach(e => { visible = e.isIntersecting; if (!userPaused) setPlaying(visible); }), { threshold: 0.3 }).observe($('#v-ch'));
+  motion.addEventListener('change', () => { if (RM) setPlaying(false); });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => { visible = e.isIntersecting; if (!RM && !userPaused) setPlaying(visible); }), { threshold: 0.3 }).observe($('#v-ch'));
   }
   draw();
 })();
@@ -772,8 +784,9 @@ function seg(root, attr, onPick) {
   }
   seg($('#v-br'), 'm', m => { up = m === 'up'; });
   btn.addEventListener('click', () => { userPaused = !!timer; setPlaying(!timer); });
-  if (!RM && 'IntersectionObserver' in window) {
-    new IntersectionObserver(es => es.forEach(e => { if (!userPaused) setPlaying(e.isIntersecting); }), { threshold: 0.3 }).observe($('#v-br'));
+  motion.addEventListener('change', () => { if (RM) setPlaying(false); });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => { if (!RM && !userPaused) setPlaying(e.isIntersecting); }), { threshold: 0.3 }).observe($('#v-br'));
   }
   draw();
 })();
@@ -3885,7 +3898,7 @@ function seg(root, attr, onPick) {
   const LATEST = ['validation', 'messaging', 'jobs', 'analyzers'];
   let seen = readJSON('seen', null);
   if (!seen) {
-    const returning = localStorage.getItem('dfg.learned') !== null || localStorage.getItem('dfg.quiz') !== null;
+    const returning = readJSON('learned', null) !== null || readJSON('quiz', null) !== null;
     seen = secs.map(s => s.id).filter(id => !(returning && LATEST.includes(id)));
     writeJSON('seen', seen);
   }

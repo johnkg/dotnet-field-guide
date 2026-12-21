@@ -1017,3 +1017,47 @@ kbd{font:500 .7rem var(--f-mono);padding:2px 6px;border:1px solid var(--line);bo
 .az-fix{font:600 .72rem/1 var(--f-mono);padding:6px 10px;border:1px solid var(--accent);border-radius:7px;background:transparent;color:var(--accent);cursor:pointer}
 .az-fix[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 #az-cfg{font-size:12px}
+
+/* Reading paths and model surfaces */
+.motion-pref{display:inline-flex;align-items:center;gap:7px;cursor:pointer;color:var(--ink)}
+.motion-pref input{accent-color:var(--accent)}
+.viz{container-type:inline-size;border-radius:18px;box-shadow:0 4px 14px #17265309}
+.viz-bar{padding:14px 18px;background:linear-gradient(110deg,var(--accent-soft),var(--surface));gap:12px}
+.viz-label{color:var(--ink);letter-spacing:.025em;font:600 .89rem/1.45 var(--f-body);text-transform:none;overflow-wrap:anywhere}
+.viz-label::before{animation:none;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft);margin:0 11px 0 4px}
+.reading-path{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;list-style:none;padding:15px 18px;margin:0;border-bottom:1px solid var(--line)}
+.reading-path li{display:flex;gap:9px;align-items:center;position:relative;font:500 .86rem/1.35 var(--f-body);--tone:var(--accent);--wash:var(--accent-soft)}
+.reading-path li:nth-child(2){--tone:var(--teal);--wash:var(--teal-soft)}
+.reading-path li:last-child{--tone:var(--amber);--wash:var(--amber-soft)}
+.reading-path svg{flex:none;width:36px;height:36px;padding:7px;border-radius:11px;fill:none;stroke:var(--tone);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;background:var(--wash)}
+.reading-path li+li:before{content:"";position:absolute;left:-21px;width:7px;height:7px;border:solid var(--muted);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.viz-stage,.svgwrap{background:radial-gradient(circle,color-mix(in srgb,var(--line) 48%,transparent) .8px,transparent 1px) 0 0/16px 16px,color-mix(in srgb,var(--paper) 50%,var(--surface))}
+.viz .cap{max-width:none;border-top:1px solid var(--line);padding:14px 18px 14px 22px;box-shadow:inset 4px 0 var(--teal);color:var(--ink);background:color-mix(in srgb,var(--teal-soft) 42%,var(--surface))}
+.viz .seg{gap:3px;padding:3px;border-radius:11px}
+.viz .seg button{border:0;border-radius:7px;line-height:1.3;transition:background .18s,color .18s}
+.viz button:hover{box-shadow:inset 0 0 0 1px currentColor}
+.viz :focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+.viz .stat{line-height:1.55;color:var(--ink)}
+.viz .arm{background-color:var(--surface)}
+.viz .arm.miss{opacity:1;color:var(--muted)}
+.viz .arm.checking{background:var(--accent-soft);box-shadow:inset 4px 0 var(--accent)}
+.viz .arm.hit{background:var(--good-soft);box-shadow:inset 4px 0 var(--good)}
+.viz .arm.throw.hit{background:var(--bad-soft);box-shadow:inset 4px 0 var(--bad)}
+.viz .chip,.viz .slot.full{box-shadow:0 2px 0 var(--line)}
+.viz .pop{animation:arrive .34s ease-out both}
+@keyframes arrive{from{transform:translateY(6px);opacity:.45}to{transform:none;opacity:1}}
+.s-box.badb{fill:var(--bad-soft)}
+.s-flow{animation-duration:2.3s;stroke-linecap:round}
+.svgwrap svg{min-width:590px}
+.viz :is(.tx-chart,.rx-chart,.io-chart){background:var(--surface);border-radius:12px;border:1px solid var(--line)}
+.viz :is(.tx-chart,.rx-chart,.io-chart) svg{min-width:530px}
+@container (max-width:540px){
+  .reading-path{grid-template-columns:1fr;gap:8px;padding:12px}
+  .reading-path svg{width:26px;height:26px;padding:4px;border-radius:7px}
+  .reading-path li+li:before{left:12px;top:-8px;width:0;height:8px;transform:none;border:0;border-left:1px solid var(--line)}
+  .viz-stage,.viz-bar{padding:12px}
+  .viz-bar>*{max-width:100%}
+  :is(.tx-chart,.rx-chart,.io-chart,.svgwrap):before{content:"Scroll sideways to explore →";display:block;font:500 .8rem var(--f-body);padding:8px;color:var(--teal);position:sticky;left:0}
+}
+.still{scroll-behavior:auto}
+.still .viz *,.still .viz *::before{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}

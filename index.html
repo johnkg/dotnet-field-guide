@@ -17,6 +17,7 @@
   <h1>C# <span class="amp">&amp;</span> .NET Field Guide</h1>
   <p class="lede">Language features, async, DI, performance, EF Core and tooling. The panels marked <em>Live model</em> are interactive and show what happens at runtime: which switch arm matches, how long awaits take, where allocations happen.</p>
   <div class="legend">
+    <label class="motion-pref"><input type="checkbox" id="less-motion"> Reduce motion</label>
     <span><i class="lvl int">Intermediate</i></span>
     <span><i class="lvl adv">Advanced</i></span>
     <span><i class="lvl tool">Toolbox</i></span>
@@ -485,7 +486,7 @@ options.UseSqlServer(connectionString, o => o.UseCompatibilityLevel(120));   // 
     <h3>Never block on async</h3>
     <p><span class="dont">Avoid</span> <code>.Result</code>, <code>.Wait()</code> and <code>async void</code> (event handlers are the only exception). In classic ASP.NET (System.Web), WinForms and WPF, blocking on a task can deadlock: the thread waits for the task, and the task's continuation waits for that same thread.</p>
     <p class="why"><b>Why</b>Async exists to give the thread back while you wait. Blocking takes the thread anyway, so you pay the cost of async, get none of the benefit, and risk the deadlock below. With <code>async void</code> the caller can't await it or catch its exceptions, so an error can crash the whole process.</p>
-    <figure class="viz">
+    <figure class="viz" id="v-deadlock">
       <div class="viz-bar"><span class="viz-label">Live model · the classic deadlock</span></div>
       <div class="viz-stage svgwrap">
         <svg viewBox="0 0 640 220" role="img" aria-label="Request thread blocked on .Result waits for the task; the task's continuation waits for the request thread. Neither can move.">
@@ -1447,7 +1448,7 @@ BenchmarkRunner.Run&lt;ParseBench&gt;();   // dotnet run -c Release</code></pre>
   <article class="tip">
     <h3>Where the cost lands</h3>
     <p class="why"><b>Why</b>Reflection repeats its discovery work every time the app starts, on the production server. A generator does it once, on the build machine. The generated code is real C# you can read and step into, and it works with trimming and AOT because nothing has to be discovered at runtime.</p>
-    <figure class="viz">
+    <figure class="viz" id="v-generator">
       <div class="viz-bar"><span class="viz-label">Live model · one request travelling through build and runtime</span></div>
       <div class="viz-stage lanes">
         <div class="lane"><div class="lane-name">Reflection</div>
@@ -4997,5 +4998,6 @@ public string AmountLabel() =&gt; Amount.ToString("C");</code></pre>
 
 <script src="js/quizzes.js"></script>
 <script src="js/app.js"></script>
+<script src="js/illustrations.js"></script>
 </body>
 </html>

@@ -23,7 +23,9 @@ if (bodyStart < 6) throw new Error('index.html layout changed: <body> not found'
 if (/<\/script>/i.test(js) || /<\/style>/i.test(css)) throw new Error('closing tag inside css/js would break inlining');
 
 // the artifact host wraps the page in its own doctype/head/body
-const page = `${title}
+const page = `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${title}
 <meta name="claude:viewport-fit-sides" content="cover">
 ${fontLinks}
 <style>
