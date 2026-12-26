@@ -486,7 +486,7 @@ function seg(root, attr, onPick) {
       { c: 'dotnet run app.cs', w: '.NET 10: run a single .cs file with no project. Add #:package lines at the top to pull in NuGet packages.', o: ['Hello from a single file'] }
     ],
     diag: [
-      { c: 'dotnet tool install -g dotnet-counters', w: 'Install once. Same for dotnet-trace, dotnet-dump and dotnet-gcdump.', o: ["Tool 'dotnet-counters' was successfully installed."] },
+      { c: 'dotnet tool install -g dotnet-counters', w: 'Install once. Same for dotnet-trace, dotnet-dump and dotnet-gcdump. On a .NET 10+ SDK, dnx dotnet-counters runs it without installing.', o: ["Tool 'dotnet-counters' was successfully installed."] },
       { c: 'dotnet-counters ps', w: 'List running .NET processes and their PIDs.', o: ['  12345  Loans.Api   C:\\apps\\Loans.Api\\Loans.Api.exe', '  20480  dotnet      C:\\Program Files\\dotnet\\dotnet.exe'] },
       { c: 'dotnet-counters monitor -p 12345', w: 'Live CPU, GC, thread pool and exception rate. First stop for "the app is slow".', live: true },
       { c: 'dotnet-trace collect -p 12345', w: 'Record a CPU trace. Open the .nettrace in Visual Studio or PerfView, or convert it for speedscope.', o: ['Provider Name                           Keywords  Level', 'Microsoft-DotNETCore-SampleProfiler     0x0       Informational', 'Output File    : trace.nettrace', '[00:00:00:12]  Recording trace 4.2 MB', 'Press <Enter> or <Ctrl+C> to exit...'] },
@@ -1631,9 +1631,9 @@ function seg(root, attr, onPick) {
   const MAP = {
     vblib: {
       from: 'VB.NET class library on .NET Framework 4.8',
-      to: '.NET Standard 2.0, or multi-targeted net48;net8.0. It stays in VB.',
+      to: '.NET Standard 2.0, or multi-targeted net48;net10.0. It stays in VB.',
       e: 1,
-      steps: ['Convert the project file to SDK-style', 'Set TargetFrameworks to net48;net8.0', 'Update packages that have no modern build', 'Run the tests against both targets'],
+      steps: ['Convert the project file to SDK-style', 'Set TargetFrameworks to net48;net10.0', 'Update packages that have no modern build', 'Run the tests against both targets'],
       watch: 'Any use of System.Web or HttpContext.Current has to move out of the library first.'
     },
     webforms: {
@@ -1673,7 +1673,7 @@ function seg(root, attr, onPick) {
     },
     winforms: {
       from: 'VB.NET WinForms desktop app',
-      to: 'net8.0-windows. VB is supported for WinForms.',
+      to: 'net10.0-windows. VB is supported for WinForms.',
       e: 2,
       steps: ['Convert to an SDK-style project with UseWindowsForms', 'Check each third-party control has a modern build', 'Open every form in the designer and test it'],
       watch: 'Runs on Windows only. Old control libraries with no modern build are the usual blocker.'
@@ -3122,6 +3122,1476 @@ function seg(root, attr, onPick) {
   play(seg(fig, 'm', m => play(m)), true);
 })();
 
+/* ---------- rate limiting algorithms (v-rl-algo) ---------- */
+(() => {
+  // illustrative settings, all times in ms: 8 per second for the time-based limiters
+  const LIMIT = 8, WIN = 1000, SEG = 250, REFILL = 2, CONC = 4, QMAX = 4, DUR = 300;
+  const TRAFFIC = {
+    burst: [800, 824, 848, 872, 896, 920, 944, 968, 1020, 1080, 1140, 1200, 1260, 1320, 1380, 1440, 1600, 2100, 2600, 2900],
+    steady: Array.from({ length: 20 }, (_, i) => 50 + i * 100)
+  };
+  function simulate(algo, times) {
+    const out = times.map((t, i) => ({ i, t, s: 'ok', start: t }));
+    if (algo === 'fixed') {
+      const used = {};
+      for (const r of out) {
+        const w = Math.floor(r.t / WIN);
+        if ((used[w] || 0) < LIMIT) used[w] = (used[w] || 0) + 1; else r.s = 'rej';
+      }
+    } else if (algo === 'sliding') {
+      const seg = {}, per = WIN / SEG;
+      for (const r of out) {
+        const s = Math.floor(r.t / SEG);
+        let n = 0;
+        for (let k = s - per + 1; k <= s; k++) n += seg[k] || 0;   // this segment and the ones still inside the window
+        if (n < LIMIT) seg[s] = (seg[s] || 0) + 1; else r.s = 'rej';
+      }
+    } else if (algo === 'token') {
+      let tokens = LIMIT, tick = 0;
+      for (const r of out) {
+        while ((tick + 1) * SEG <= r.t) { tick++; tokens = Math.min(LIMIT, tokens + REFILL); }
+        if (tokens > 0) tokens--; else r.s = 'rej';
+      }
+    } else {
+      const running = [], queue = [];
+      const release = upTo => {
+        running.sort((a, b) => a - b);
+        while (running.length && running[0] <= upTo) {
+          const end = running.shift();
+          if (queue.length) { const q = queue.shift(); q.start = end; running.push(end + DUR); running.sort((a, b) => a - b); }
+        }
+      };
+      for (const r of out) {
+        release(r.t);
+        if (running.length < CONC) running.push(r.t + DUR);
+        else if (queue.length < QMAX) { r.s = 'q'; queue.push(r); }
+        else r.s = 'rej';
+      }
+      release(Infinity);
+    }
+    return out;
+  }
+  function peak(res) {
+    const st = res.filter(r => r.s !== 'rej').map(r => r.start).sort((a, b) => a - b);
+    let best = 0;
+    for (let i = 0; i < st.length; i++) { let j = i; while (j < st.length && st[j] - st[i] < WIN) j++; best = Math.max(best, j - i); }
+    return best;
+  }
+
+  const root = $('#v-rl-algo');
+  if (!root) return;
+  const colsEl = $('#rl-cols'), ruleEl = $('#rl-rule'), noteEl = $('#rl-note'), verdictEl = $('#rl-verdict');
+  const okEl = $('#rl-ok'), qEl = $('#rl-q'), rejEl = $('#rl-rej'), peakEl = $('#rl-peak');
+  const burstBtn = $('#rl-burst'), steadyBtn = $('#rl-steady');
+  const RULE = {
+    fixed: '8 per 1 s window · no queue',
+    sliding: '8 per 1 s · 4 segments of 0.25 s',
+    token: 'bucket of 8 · +2 every 0.25 s',
+    conc: '4 in flight · queue of 4 · 0.3 s each'
+  };
+  const NOTE = {
+    fixed: {
+      burst: 'The counter resets on each 1 s line. The two bursts fall either side of it, so each window only sees 8, and 16 requests get through in under 0.7 s: twice the limit. The request at 1.60 s is rejected because the second window is already full.',
+      steady: 'Traffic arrives at 10 per second. In each window the first 8 pass and the last 2 get 429 until the counter resets.'
+    },
+    sliding: {
+      burst: 'The window looks back a full second in four steps of 0.25 s. The second burst still sees the first 8, so it is rejected until those requests slide out of the window at 1.75 s.',
+      steady: 'Traffic arrives at 10 per second. Once 8 are counted in the last second, later requests are rejected until the oldest segment slides out and frees its permits. With even traffic the result matches the fixed window: the difference shows in the burst.'
+    },
+    token: {
+      burst: 'The bucket starts full, so the first burst of 8 passes. After that, 2 tokens drip in every 0.25 s, so the second burst gets 2 requests through after each refill and the rest are rejected.',
+      steady: 'All 20 pass. The full bucket covers the 2 extra requests per second: over these 2 s it has its 8 tokens plus 14 refilled, and 2 are left at the end. Keep sending at 10 per second and the bucket runs dry, then only 8 per second get through.'
+    },
+    conc: {
+      burst: 'Only 4 run at once, and up to 4 more wait in the queue (amber). Requests that arrive while the queue is full are rejected. It counts requests in flight, not requests per second.',
+      steady: 'Each request finishes in 0.3 s, so only 3 are ever in flight. All 20 pass even though they arrive at 10 per second: a concurrency limiter doesn\u2019t cap the rate.'
+    }
+  };
+  const LABEL = { ok: 'allowed', q: 'queued, then served', rej: 'rejected with 429' };
+  let algo = 'fixed', traffic = 'burst', run = 0;
+
+  const sec = ms => (ms / 1000).toFixed(2);
+  function setChip(chip, r) {
+    chip.className = 'chip rl-c rl-' + r.s;
+    const wait = r.s === 'q' ? ` (started at ${sec(r.start)} s)` : '';
+    chip.setAttribute('aria-label', `Request ${r.i + 1} at ${sec(r.t)} s: ${LABEL[r.s]}${wait}`);
+    chip.title = chip.getAttribute('aria-label');
+  }
+  function counts(res, upTo) {
+    const c = { ok: 0, q: 0, rej: 0 };
+    res.slice(0, upTo).forEach(r => c[r.s]++);
+    return c;
+  }
+  function showCounts(c) { okEl.textContent = c.ok; qEl.textContent = c.q; rejEl.textContent = c.rej; }
+  function colCount(res, col, upTo) {
+    const inCol = res.slice(0, upTo).filter(r => Math.floor(r.t / WIN) === col);
+    return `${inCol.filter(r => r.s !== 'rej').length} of ${inCol.length} in`;
+  }
+  function finish(res) {
+    const p = peak(res);
+    showCounts(counts(res, res.length));
+    peakEl.textContent = p;
+    // over the rate is a bug for the window limiters, by design for the other two
+    const over = p > LIMIT, planned = algo === 'token' || algo === 'conc';
+    verdictEl.className = 'pill ' + (!over ? 'good' : planned ? 'warn' : 'bad');
+    verdictEl.textContent = !over ? 'within 8 per second'
+      : algo === 'token' ? 'burst allowed by the bucket'
+      : algo === 'conc' ? 'no per-second cap' : 'over 8 per second';
+    noteEl.textContent = NOTE[algo][traffic];
+  }
+  async function render(animate) {
+    const id = ++run;
+    const times = TRAFFIC[traffic], res = simulate(algo, times);
+    const nCols = Math.ceil((times[times.length - 1] + 1) / WIN);
+    ruleEl.textContent = RULE[algo];
+    burstBtn.setAttribute('aria-pressed', String(traffic === 'burst'));
+    steadyBtn.setAttribute('aria-pressed', String(traffic === 'steady'));
+    burstBtn.classList.toggle('ghost', traffic !== 'burst');
+    steadyBtn.classList.toggle('ghost', traffic !== 'steady');
+    colsEl.style.setProperty('--rl-n', nCols);
+    colsEl.innerHTML = Array.from({ length: nCols }, (_, c) =>
+      `<div class="rl-col"><div class="rl-head"><span>${c}\u2013${c + 1} s</span><span class="rl-cnt" data-c="${c}"></span></div>` +
+      `<div class="rl-chips">${res.filter(r => Math.floor(r.t / WIN) === c).map(r => `<span class="chip rl-c" data-i="${r.i}">${sec(r.t)}</span>`).join('')}</div></div>`).join('');
+    const chips = [];
+    $$('.rl-c', colsEl).forEach(ch => { chips[+ch.dataset.i] = ch; });
+    const cnts = $$('.rl-cnt', colsEl);
+    if (!animate) {
+      res.forEach(r => setChip(chips[r.i], r));
+      cnts.forEach((el, c) => { el.textContent = colCount(res, c, res.length); });
+      finish(res);
+      return;
+    }
+    chips.forEach((ch, i) => { ch.className = 'chip rl-c rl-wait'; ch.setAttribute('aria-label', `Request ${i + 1}: not sent yet`); ch.title = ''; });
+    cnts.forEach(el => { el.textContent = ''; });
+    showCounts({ ok: 0, q: 0, rej: 0 });
+    peakEl.textContent = '\u2026';
+    verdictEl.className = 'pill'; verdictEl.textContent = 'sending';
+    noteEl.textContent = '';
+    let prev = 0;
+    for (const r of res) {
+      await sleep(Math.min(400, (r.t - prev) * 0.8));
+      if (id !== run) return;
+      prev = r.t;
+      setChip(chips[r.i], r);
+      chips[r.i].classList.add('pop');
+      showCounts(counts(res, r.i + 1));
+      const c = Math.floor(r.t / WIN);
+      cnts[c].textContent = colCount(res, c, r.i + 1);
+    }
+    finish(res);
+  }
+
+  algo = seg(root, 'm', m => { algo = m; render(false); }) || 'fixed';
+  burstBtn.addEventListener('click', () => { traffic = 'burst'; render(true); });
+  steadyBtn.addEventListener('click', () => { traffic = 'steady'; render(true); });
+  render(false);
+})();
+
+/* ---------- strongly typed ids ---------- */
+(() => {
+  const root = $('#v-dm-ids');
+  if (!root) return;
+  const code = $('#dm-code'), log = $('#dm-log'), btn = $('#dm-swap');
+  const buildEl = $('#dm-build'), whichEl = $('#dm-which'), res = $('#dm-res');
+  const loans = { 7731: $('#dm-l7731'), 1042: $('#dm-l1042') };
+  const ERRS = [
+    "error CS1503: Argument 1: cannot convert from 'LoanId' to 'ApplicantId'",
+    "error CS1503: Argument 2: cannot convert from 'ApplicantId' to 'LoanId'"
+  ];
+  let mode = 'int', swapped = false, run = 0;
+
+  function source() {
+    const head = mode === 'int'
+      ? 'void Approve(int applicantId, int loanId) { ... }\n\n' +
+        'int applicantId = 1042;   // Nguyen\n' +
+        'int loanId = 7731;        // Nguyen\'s loan\n\n'
+      : 'void Approve(ApplicantId applicantId, LoanId loanId) { ... }\n\n' +
+        'var applicantId = new ApplicantId(1042);   // Nguyen\n' +
+        'var loanId = new LoanId(7731);             // Nguyen\'s loan\n\n';
+    const args = swapped ? ['loanId', 'applicantId'] : ['applicantId', 'loanId'];
+    const a = s => swapped ? `<span class="dm-arg">${hl(s)}</span>` : hl(s);
+    return hl(head) + hl('Approve(') + a(args[0]) + hl(', ') + a(args[1]) + hl(');');
+  }
+
+  function outcome() {
+    if (mode === 'typed' && swapped) return { built: false, approved: 0 };
+    return { built: true, approved: swapped ? 1042 : 7731 };
+  }
+
+  function logLines(o) {
+    const lines = [['in', '> dotnet build']];
+    if (!o.built) {
+      ERRS.forEach(e => lines.push(['dm-err', e]));
+      lines.push(['', 'Build FAILED. Nothing ran, so no loan changed.']);
+    } else {
+      lines.push(['', 'Build succeeded.'], ['in', '> POST /api/loans/approve']);
+      lines.push([o.approved === 7731 ? 'dm-ok' : 'dm-err', `UPDATE Loans SET Status = 'Approved' WHERE LoanId = ${o.approved};`]);
+      lines.push(['', '(1 row affected)']);
+    }
+    return lines;
+  }
+
+  const line = ([cls, text]) => `<div${cls ? ` class="${cls}"` : ''}>${esc(text)}</div>`;
+
+  function setLoans(approved) {
+    for (const [id, el] of Object.entries(loans)) {
+      const hit = Number(id) === approved;
+      el.classList.toggle('dm-good', hit && approved === 7731);
+      el.classList.toggle('dm-bad', hit && approved === 1042);
+      $('.pill', el).textContent = hit ? 'Approved' : 'Submitted';
+    }
+  }
+
+  function setStats(o) {
+    buildEl.textContent = o.built ? 'OK' : 'Failed';
+    whichEl.textContent = o.approved ? '#' + o.approved : 'none';
+    if (!o.built) { res.className = 'pill good'; res.textContent = 'Caught at compile time'; }
+    else if (o.approved === 7731) { res.className = 'pill good'; res.textContent = 'Right loan approved'; }
+    else { res.className = 'pill bad'; res.textContent = 'Wrong loan approved'; }
+  }
+
+  async function render(animate) {
+    const id = ++run;
+    code.innerHTML = source();
+    btn.textContent = swapped ? 'Put them back' : 'Swap arguments';
+    btn.setAttribute('aria-pressed', String(swapped));
+    const o = outcome(), lines = logLines(o);
+    if (!animate) {
+      log.innerHTML = lines.map(line).join('');
+      setLoans(o.approved); setStats(o);
+      return;
+    }
+    log.innerHTML = '';
+    setLoans(0);
+    buildEl.textContent = '...'; whichEl.textContent = '...';
+    res.className = 'pill'; res.textContent = 'Building';
+    for (const l of lines) {
+      await sleep(320);
+      if (id !== run) return;
+      log.insertAdjacentHTML('beforeend', line(l));
+    }
+    setLoans(o.approved); setStats(o);
+  }
+
+  mode = seg(root, 'm', m => { mode = m; render(true); }) || 'int';
+  btn.addEventListener('click', () => { swapped = !swapped; render(true); });
+  render(false);
+})();
+
+/* ---------- sign-in across classic ASP, Web Forms and Core ---------- */
+(() => {
+  const root = $('#v-ss-bridge');
+  if (!root) return;
+  const appsEl = $('#ss-apps', root), logEl = $('#ss-log', root);
+  const APPS = [
+    { id: 'asp', name: 'Classic ASP', path: '/legacy/pipeline.asp' },
+    { id: 'wf', name: 'Web Forms', path: '/Loans/Details.aspx?id=42' },
+    { id: 'core', name: 'ASP.NET Core', path: '/api/loans/42' }
+  ];
+  const PILL = {
+    in: ['good', 'signed in as broker42'],
+    again: ['warn', 'signed in as broker42 (second sign-in)'],
+    anon: ['bad', 'anonymous']
+  };
+  let mode = 'none', coreLost = false, run = 0;
+
+  // what each app sees in the current mode: state, cookie it reads, short reason
+  function view(id) {
+    if (id === 'asp') {
+      return mode === 'full'
+        ? { st: 'in', reads: 'app_bridge token → dbo.SessionBridge', note: 'Looks the token up in the bridge table.' }
+        : { st: 'anon', reads: 'ASPSESSIONID…', note: 'Cannot decrypt either .NET cookie, and nothing put the user in its session.' };
+    }
+    if (id === 'wf') {
+      return mode === 'none'
+        ? { st: 'in', reads: '.ASPXAUTH (machine key)', note: 'The broker signed in on this app.' }
+        : { st: 'in', reads: '.AspNet.SharedCookie (OWIN + Interop)', note: 'The broker signed in here. The cookie is written with the shared key ring.' };
+    }
+    if (mode === 'none') {
+      return coreLost
+        ? { st: 'anon', reads: '.AspNetCore.Cookies (keys in memory)', note: 'The restart made new keys, so the old cookie no longer decrypts.' }
+        : { st: 'again', reads: '.AspNetCore.Cookies (keys in memory)', note: 'Cannot read .ASPXAUTH, so the broker had to sign in here too.' };
+    }
+    return { st: 'in', reads: '.AspNet.SharedCookie (shared key ring)', note: 'Same cookie name, scheme, application name and keys.' };
+  }
+
+  function render() {
+    appsEl.innerHTML = APPS.map(a => {
+      const v = view(a.id), [cls, text] = PILL[v.st];
+      return `<div class="box ss-app" data-app="${a.id}">
+        <b>${a.name}</b>
+        <span class="ss-path">${esc(a.path)}</span>
+        <span class="ss-reads">reads ${esc(v.reads)}</span>
+        <span class="pill ${cls}">${text}</span>
+        <span class="ss-note">${esc(v.note)}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function log(lines) {
+    logEl.innerHTML = lines.map(([t, c]) => `<div${c ? ` class="${c}"` : ''}>${esc(t)}</div>`).join('');
+  }
+  function addLog(t, c) {
+    logEl.insertAdjacentHTML('beforeend', `<div${c ? ` class="${c}"` : ''}>${esc(t)}</div>`);
+  }
+  function intro() {
+    const seen = APPS.filter(a => view(a.id).st !== 'anon').length;
+    log([
+      ['POST /Account/SignIn.aspx → 302, broker42 signed in on Web Forms', ''],
+      [`${seen} of 3 apps recognise the broker. Press Visit pages to walk the site.`, 'in']
+    ]);
+  }
+
+  async function visit() {
+    const id = ++run;
+    render();
+    log([['broker42 opens three pages in a row', '']]);
+    for (const a of APPS) {
+      const box = $(`[data-app="${a.id}"]`, appsEl), v = view(a.id);
+      box.classList.add('ping');
+      await sleep(500);
+      if (id !== run) return;
+      box.classList.remove('ping');
+      box.classList.add(v.st === 'anon' ? 'ss-miss' : 'recv');
+      addLog(`GET ${a.path} → ${v.st === 'anon' ? 'anonymous, sent to sign in' : 'broker42'}`, v.st === 'anon' ? 'ss-l-bad' : 'ss-l-ok');
+      await sleep(250);
+      if (id !== run) return;
+    }
+    const seen = APPS.filter(a => view(a.id).st !== 'anon').length;
+    addLog(seen === 3 ? 'Signed in on every page.' : `Signed in on ${seen} of 3 pages.`, 'in');
+  }
+
+  async function restart() {
+    const id = ++run;
+    if (mode === 'none') coreLost = true;
+    render();
+    const box = $('[data-app="core"]', appsEl);
+    box.classList.add('ping');
+    log(mode === 'none'
+      ? [['Core server restarted. Its keys were only in memory, so it made new ones.', 'in'],
+         ['The .AspNetCore.Cookies cookie no longer decrypts: broker42 is signed out of Core.', 'ss-l-bad']]
+      : [['Core server restarted. It loaded the keys from the shared store.', 'in'],
+         ['The shared cookie still decrypts: broker42 stays signed in.', 'ss-l-ok']]);
+    await sleep(600);
+    if (id !== run) return;
+    box.classList.remove('ping');
+  }
+
+  mode = seg(root, 'm', m => { ++run; mode = m; coreLost = false; render(); intro(); }) || 'none';
+  $('#ss-visit', root).addEventListener('click', visit);
+  $('#ss-restart', root).addEventListener('click', restart);
+  render();
+  intro();
+})();
+
+/* ---------- refactoring: one big change vs small steps (v-rf-steps) ---------- */
+(() => {
+  const root = $('#v-rf-steps');
+  if (!root) return;
+  const list = $('#rf-steps'), end = $('#rf-end'), btn = $('#rf-run');
+  const searchEl = $('#rf-search'), foundEl = $('#rf-found'), runsEl = $('#rf-runs');
+  const STEPS = [
+    'Rename <code>amt</code> to <code>loanAmount</code>',
+    'Extract <code>GetValuationType</code> out of <code>btnSave_Click</code>',
+    'Pass <code>today</code> in instead of reading <code>DateTime.Now</code>',
+    'Move <code>GetValuationType</code> into a <code>ValuationRules</code> class',
+    'Name the magic number: <code>SecondValuationFrom = 1000000</code>',
+    'Merge two nested <code>If</code> blocks into one condition',
+    'Delete an unused variable',
+    'Rename <code>ValType</code> to <code>ValuationType</code>'
+  ];
+  const BUG = 5;   // step 6
+  const NOTE_BIG = esc('>= became >, so a loan of exactly $1,000,000 skips its second valuation');
+  const NOTE_SMALL = esc('$1,000,000: recorded "Second valuation", now "Standard". Undone, redone with >=');
+  let mode = 'big', run = 0;
+
+  const pill = (cls, text) => `<span class="pill ${cls}">${text}</span>`;
+  function setRow(i, cls, pills, note) {
+    const li = list.children[i];
+    li.className = 'rf-step' + (cls ? ' ' + cls : '');
+    li.innerHTML = `<span class="rf-n">${i + 1}</span><span class="rf-d">${STEPS[i]}</span><span class="rf-p">${pills.join('')}</span>` +
+      (note ? `<span class="rf-note">${note}</span>` : '');
+  }
+  function setEnd(cls, title, text) {
+    end.className = 'rf-end' + (cls ? ' ' + cls : '');
+    end.innerHTML = `<b>${title}</b>${text}`;
+  }
+  function setStats(search, found, runs) {
+    searchEl.textContent = search; foundEl.textContent = found; runsEl.textContent = runs;
+  }
+
+  function finalRow(i) {
+    if (mode === 'big') {
+      if (i === BUG) setRow(i, 'rf-culprit', [pill('warn', 'not tested'), pill('bad', 'the bug')], NOTE_BIG);
+      else setRow(i, 'rf-suspect', [pill('warn', 'not tested')]);
+    } else if (i === BUG) {
+      setRow(i, 'rf-caught', [pill('bad', '1 case changed'), pill('good', 'fixed, 40/40')], NOTE_SMALL);
+    } else {
+      setRow(i, '', [pill('good', '40/40 pass')]);
+    }
+  }
+  function finalEnd() {
+    if (mode === 'big') {
+      setEnd('rf-bad', 'Released after a quick manual check',
+        'Weeks later a $1,000,000 loan settles without its second valuation. All eight edits went out as one change, so all eight had to be searched to find it.');
+      setStats(8, 'in production', 0);
+    } else {
+      setEnd('rf-good', 'Released',
+        'Every step passed the same 40 recorded cases before the next one started. The one behaviour change failed at step 6, the step that caused it, and never reached a customer.');
+      setStats(1, 'at step 6', 9);
+    }
+  }
+  function render() {
+    run++;
+    STEPS.forEach((_, i) => finalRow(i));
+    finalEnd();
+  }
+
+  async function play() {
+    const id = ++run;
+    STEPS.forEach((_, i) => setRow(i, '', [pill('', 'waiting')]));
+    setEnd('rf-wait', 'Not released yet', 'The refactor is in progress.');
+    setStats('…', '…', 0);
+    let runs = 0;
+    if (mode === 'big') {
+      for (let i = 0; i < STEPS.length; i++) {
+        await sleep(220);
+        if (id !== run) return;
+        setRow(i, '', [pill('warn', 'edited')]);
+      }
+      await sleep(400);
+      if (id !== run) return;
+      setEnd('rf-wait', 'Quick manual check', 'Three loans clicked through on the page. All look fine.');
+      await sleep(900);
+      if (id !== run) return;
+      setEnd('rf-bad', 'Production bug', 'A $1,000,000 loan settled without its second valuation. Searching all eight edits…');
+      for (let i = 0; i < STEPS.length; i++) {
+        await sleep(170);
+        if (id !== run) return;
+        setRow(i, 'rf-suspect', [pill('warn', 'not tested')]);
+      }
+      await sleep(300);
+      if (id !== run) return;
+    } else {
+      for (let i = 0; i < STEPS.length; i++) {
+        setRow(i, '', [pill('', 'testing…')]);
+        await sleep(260);
+        if (id !== run) return;
+        runsEl.textContent = ++runs;
+        if (i === BUG) {
+          setRow(i, 'rf-caught', [pill('bad', '1 case changed')], NOTE_SMALL);
+          await sleep(900);
+          if (id !== run) return;
+          runsEl.textContent = ++runs;
+        }
+        finalRow(i);
+      }
+      await sleep(250);
+      if (id !== run) return;
+    }
+    STEPS.forEach((_, i) => finalRow(i));
+    finalEnd();
+  }
+
+  list.innerHTML = STEPS.map(() => '<li class="rf-step"></li>').join('');
+  mode = seg(root, 'm', m => { mode = m; render(); }) || 'big';
+  btn.addEventListener('click', play);
+  render();
+})();
+
+/* ---------- audit: what each approach can answer ---------- */
+(() => {
+  const fig = $('#v-au-hist');
+  if (!fig) return;
+  const list = $('#au-edits'), slider = $('#au-t'), tOut = $('#au-t-out'), row = $('#au-row');
+  const oldPill = $('#au-old'), whoPill = $('#au-who'), note = $('#au-note'), btn = $('#au-play');
+
+  // Sydney time (UTC+11 in March) and the UTC stamp a temporal table stores
+  const EDITS = [
+    { local: '28 Feb 16:20', utc: '28 Feb 05:20 UTC', who: 'o.nguyen', what: 'Created: $450,000 · 6.19% · broker 17', via: 'LoanApi · EF Core', ef: true },
+    { local: '1 Mar 10:12', utc: '28 Feb 23:12 UTC', who: 'o.nguyen', what: 'Amount $450,000 → $480,000', via: 'LoanApi · EF Core', ef: true },
+    { local: '3 Mar 14:40', utc: '3 Mar 03:40 UTC', who: 'p.shah', what: 'Rate 6.19% → 5.99%', via: 'LoanApi · EF Core', ef: true },
+    { local: '6 Mar 09:05', utc: '5 Mar 22:05 UTC', who: 'k.lee', what: 'Broker 17 → 23', via: 'classic ASP · usp_ReassignBroker', ef: false }
+  ];
+  // true state of the row after each edit
+  const STATE = [
+    { Amount: '$450,000', Rate: '6.19%', Broker: '17' },
+    { Amount: '$480,000', Rate: '6.19%', Broker: '17' },
+    { Amount: '$480,000', Rate: '5.99%', Broker: '17' },
+    { Amount: '$480,000', Rate: '5.99%', Broker: '23' }
+  ];
+  const STOPS = ['28 Feb, 5 pm', '2 Mar, 9 am', '5 Mar, 9 am', 'Now (7 Mar)'];
+  const NOW = STATE.length - 1;
+
+  const PILLS = {
+    none: [['bad', 'Old values: no'], ['bad', 'Who: no']],
+    temporal: [['good', 'Old values: every write'], ['bad', 'Who: no (add ModifiedBy)']],
+    app: [['warn', 'Old values: EF updates only'], ['warn', 'Who: EF updates only']]
+  };
+  const NOTES = {
+    none: 'Who moved loan 1001 to broker 23? Nobody can say, and nobody can prove it was ever anything else. Only today\u2019s row exists.',
+    temporal: 'Every version is kept, whoever wrote it, so any "as of" view is right. The history shows broker 17 until 5 Mar 22:05 UTC, then 23, but not who made either change.',
+    app: 'The log names o.nguyen and p.shah with old and new values. The broker change went through a stored procedure, so the interceptor never saw it, and an "as of" view rebuilt from the log shows broker 23 too early.'
+  };
+
+  function editStatus(m, e, i) {
+    if (m === 'none') return ['bad', 'Not recorded'];
+    if (m === 'temporal') return ['warn', `Version kept · ${e.utc} · user unknown`];
+    if (!e.ef) return ['bad', 'Not logged: EF Core never saw this write'];
+    if (!i) return ['warn', 'Not logged: the sample audits updates only'];
+    return ['good', `Logged · ${e.who} · old and new values`];
+  }
+
+  // [value, class, sub-label] for one field at stop t
+  function cell(m, t, f) {
+    const truth = STATE[t][f];
+    if (t === NOW) return [truth, 'au-ok', 'current row'];
+    if (m === 'none') return ['?', 'au-unk', 'only today\u2019s value is stored'];
+    if (m === 'temporal') return [truth, 'au-ok', 'from the history table'];
+    // app log: start from today's row and undo the logged changes made after t
+    if (f === 'Broker') return [STATE[NOW][f], 'au-bad', `wrong: it was ${truth}, the change was never logged`];
+    return [truth, 'au-ok', 'rebuilt from the audit log'];
+  }
+
+  let mode = 'temporal', t = +slider.value, run = 0;
+
+  function paint(fresh) {
+    list.innerHTML = EDITS.map((e, i) => {
+      const [tone, label] = editStatus(mode, e, i);
+      const after = i > t ? ' au-later' : '';
+      return `<li class="au-edit${after}${fresh ? ' pop' : ''}"${fresh ? ` style="animation-delay:${i * 0.06}s"` : ''}>` +
+        `<span class="au-when">${esc(e.local)}</span>` +
+        `<span class="au-what"><b>${esc(e.what)}</b><small>${esc(e.who)} · ${esc(e.via)}</small></span>` +
+        `<span class="pill ${tone}">${esc(label)}</span></li>`;
+    }).join('');
+    tOut.textContent = STOPS[t];
+    row.innerHTML = ['Amount', 'Rate', 'Broker'].map(f => {
+      const [v, cls, sub] = cell(mode, t, f);
+      return `<div class="au-cell ${cls}"><span>${f}</span><b>${esc(v)}</b><small>${esc(sub)}</small></div>`;
+    }).join('');
+    const [o, w] = PILLS[mode];
+    oldPill.className = 'pill ' + o[0]; oldPill.textContent = o[1];
+    whoPill.className = 'pill ' + w[0]; whoPill.textContent = w[1];
+    note.textContent = NOTES[mode];
+  }
+
+  mode = seg(fig, 'm', m => { run++; mode = m; paint(true); }) || mode;
+  slider.addEventListener('input', () => { run++; t = +slider.value; paint(false); });
+
+  btn.addEventListener('click', async () => {
+    const id = ++run;
+    for (let i = 0; i <= NOW; i++) {
+      t = i; slider.value = String(i); paint(false);
+      await sleep(900);
+      if (id !== run) return;
+    }
+  });
+
+  paint(false);
+})();
+
+/* ---------- DI advanced: what gets created per request (v-dx-tree) ---------- */
+(() => {
+  const root = $('#v-dx-tree');
+  if (!root) return;
+  const bootEl = $('#dx-boot'), reqsEl = $('#dx-reqs'), capEl = $('#dx-cap'), btn = $('#dx-run');
+  // life: r = per request (controller), c = scoped, s = singleton, x = scoped but captured by a singleton
+  // t = type, used to count new vs reused objects; id = instance number in request 1 and request 2
+  // pre = existed before the first request (registered instance, or the container's own scope factory)
+  const S = {
+    plain: {
+      nodes: [
+        { d: 0, t: 'LoansController', life: 'r', id: [1, 2] },
+        { d: 1, t: 'LoanService', life: 'c', id: [1, 2] },
+        { d: 2, t: 'SqlLoanRepository', name: 'ILoanRepository \u2192 SqlLoanRepository', life: 'c', id: [1, 2] },
+        { d: 3, t: 'LoansDbContext', life: 'c', id: [1, 2] },
+        { d: 1, t: 'RateCache', life: 's', id: [1, 1] },
+        { d: 2, t: 'IServiceScopeFactory', life: 's', id: [1, 1], pre: true }
+      ],
+      cap: 'Each request gets its own LoanService, repository and LoansDbContext (#1, then #2). RateCache is a singleton and is reused. That is safe because it only holds IServiceScopeFactory and creates its own scope each time it reloads.'
+    },
+    decor: {
+      nodes: [
+        { d: 0, t: 'LoansController', life: 'r', id: [1, 2] },
+        { d: 1, t: 'LoanService', life: 'c', id: [1, 2] },
+        { d: 2, t: 'TimedLoanRepository', name: 'ILoanRepository \u2192 TimedLoanRepository', life: 'c', id: [1, 2] },
+        { d: 3, t: 'SqlLoanRepository', life: 'c', id: [1, 2] },
+        { d: 4, t: 'LoansDbContext', life: 'c', id: [1, 2] },
+        { d: 3, t: 'TimeProvider', life: 's', id: [1, 1], pre: true },
+        { d: 3, t: 'ILogger', name: 'ILogger&lt;TimedLoanRepository&gt;', life: 's', id: [1, 1] }
+      ],
+      cap: 'The factory builds TimedLoanRepository around SqlLoanRepository. Both are scoped, so each request gets a fresh pair, while the clock and logger are shared singletons. LoanService asked for ILoanRepository and never knows the wrapper is there.'
+    },
+    captive: {
+      nodes: [
+        { d: 0, t: 'LoansController', life: 'r', id: [1, 2] },
+        { d: 1, t: 'LoanService', life: 'c', id: [1, 2] },
+        { d: 2, t: 'LoansDbContext', life: 'c', id: [1, 3] },
+        { d: 1, t: 'RateCache', life: 's', id: [1, 1] },
+        { d: 2, t: 'LoansDbContext', life: 'x', id: [2, 2], note: ['captured from the root provider', 'same #2 as request 1: stale'] }
+      ],
+      cap: {
+        prod: 'RateCache takes LoansDbContext in its constructor, and nothing checks that in Production. The context it got while serving request 1 (#2, from the root provider) is the same one in request 2 and every later request: stale tracked rows, and errors when two requests use it at once.',
+        dev: 'In Development, ValidateScopes and ValidateOnBuild read every registered constructor at Build(). They find a scoped LoansDbContext inside the singleton RateCache and stop the app before any request arrives. Switch to Production to see what ships when the checks are off.'
+      }
+    },
+    keyed: {
+      heads: ['loan $2,100,000', 'loan $480,000'],
+      nodes: [
+        { d: 0, t: 'LoansController', life: 'r', id: [1, 2] },
+        { d: 1, t: 'ValuationOrderer', life: 'c', id: [1, 2] },
+        { d: 2, t: ['FullValuation', 'DesktopValuation'], name: ['key "full" \u2192 FullValuation', 'key "desktop" \u2192 DesktopValuation'], life: 'c', id: [1, 1] },
+        { d: 1, t: 'RateCache', life: 's', id: [1, 1] }
+      ],
+      cap: 'ValuationOrderer picks the key from the loan amount. Request 1 resolves the "full" provider and request 2 the "desktop" one, each a scoped instance of its own. The loan amounts are illustrative.'
+    }
+  };
+  const CLS = { r: 'c2', c: 'c1', s: 'c4', x: 'dx-bad' };
+  let mode = 'plain', env = 'prod', run = 0;
+
+  const pick = (v, r) => Array.isArray(v) ? v[r] : v;
+  const dead = () => mode === 'captive' && env === 'dev';
+
+  function counts(nodes) {
+    const seen = new Set(nodes.filter(n => n.pre).map(n => pick(n.t, 0) + '#' + n.id[0])), out = [];
+    for (let r = 0; r < 2; r++) {
+      let fresh = 0, reused = 0;
+      const mine = new Set();
+      nodes.forEach(n => {
+        const k = pick(n.t, r) + '#' + n.id[r];
+        if (mine.has(k)) return;
+        mine.add(k);
+        if (seen.has(k)) reused++; else fresh++;
+      });
+      mine.forEach(k => seen.add(k));
+      out.push([fresh, reused]);
+    }
+    return out;
+  }
+
+  function setBoot(state) {
+    if (state === 'busy') {
+      bootEl.className = 'dx-boot';
+      bootEl.innerHTML = '<span class="pill">Build()</span><span>Building the container\u2026</span>';
+    } else if (dead()) {
+      bootEl.className = 'dx-boot dx-fail';
+      bootEl.innerHTML = '<span class="pill bad">Build() throws</span><span>Cannot consume scoped service <code>LoansDbContext</code> from singleton <code>RateCache</code>.</span>';
+    } else if (mode === 'captive') {
+      bootEl.className = 'dx-boot dx-warn';
+      bootEl.innerHTML = '<span class="pill warn">Build() OK</span><span>No checks run outside Development, so the mistake ships.</span>';
+    } else {
+      bootEl.className = 'dx-boot';
+      bootEl.innerHTML = env === 'dev'
+        ? '<span class="pill good">Build() OK</span><span>ValidateScopes and ValidateOnBuild checked every registered constructor.</span>'
+        : '<span class="pill good">Build() OK</span><span>Checks are off outside Development; nothing here needs them.</span>';
+    }
+  }
+
+  // lit: true = every node shown, false = every node dimmed (waiting)
+  function drawReqs(lit) {
+    const s = S[mode], cnt = counts(s.nodes), off = dead();
+    reqsEl.innerHTML = [0, 1].map(r => {
+      const head = `Request ${r + 1}${s.heads ? ' \u00b7 ' + s.heads[r] : ''}`;
+      const tally = off ? 'never sent' : `${cnt[r][0]} new \u00b7 ${cnt[r][1]} reused`;
+      const rows = s.nodes.map((n, i) => {
+        const name = pick(n.name, r) || pick(n.t, r);
+        const note = n.note && !off ? `<span class="dx-note">${n.note[r]}</span>` : '';
+        return `<div class="dx-node${n.d ? ' dx-child' : ''}${lit && !off ? '' : ' dx-off'}" data-i="${i}" style="--d:${n.d}">` +
+          `<span class="dx-name">${name}${note}</span><span class="chip ${CLS[n.life]}">#${n.id[r]}</span></div>`;
+      }).join('');
+      const msg = off ? '<p class="dx-msg">Never sent: the app did not start.</p>' : '';
+      return `<div class="dx-req${off ? ' dx-dead' : ''}"><h5><span>${head}</span><span class="dx-cnt">${tally}</span></h5>${rows}${msg}</div>`;
+    }).join('');
+  }
+
+  function render() {
+    run++;
+    setBoot('done');
+    drawReqs(true);
+    const c = S[mode].cap;
+    capEl.textContent = typeof c === 'string' ? c : c[env];
+  }
+
+  async function play() {
+    const id = ++run;
+    setBoot('busy');
+    drawReqs(false);
+    if (dead()) $$('.dx-req', reqsEl).forEach(el => el.classList.remove('dx-dead'));
+    await sleep(600);
+    if (id !== run) return;
+    setBoot('done');
+    if (dead()) { drawReqs(false); return; }
+    const reqs = $$('.dx-req', reqsEl);
+    for (let r = 0; r < 2; r++) {
+      for (const node of $$('.dx-node', reqs[r])) {
+        await sleep(180);
+        if (id !== run) return;
+        node.classList.remove('dx-off');
+        node.querySelector('.chip').classList.add('pop');
+      }
+      await sleep(300);
+      if (id !== run) return;
+    }
+  }
+
+  mode = seg(root, 'm', m => { mode = m; render(); }) || 'plain';
+  env = seg(root, 'e', e => { env = e; render(); }) || 'prod';
+  btn.addEventListener('click', play);
+  render();
+})();
+
+/* ---------- deps: NuGet Audit tree ---------- */
+(() => {
+  const root = $('#v-dp-audit');
+  if (!root) return;
+  const treeEl = $('#dp-tree'), propsEl = $('#dp-props'), outEl = $('#dp-out');
+  const nEl = $('#dp-n'), ciEl = $('#dp-ci'), lvlEl = $('#dp-level'), pinBtn = $('#dp-pin');
+  const RANK = { low: 0, moderate: 1, high: 2, critical: 3 };
+  const CODE = { low: 'NU1901', moderate: 'NU1902', high: 'NU1903', critical: 'NU1904' };
+  // invented packages; d = depth (0 direct, 1 transitive)
+  const PKGS = [
+    { id: 'Lending.Pdf', v: '3.2.0', d: 0 },
+    { id: 'ImageKit.Core', v: '1.4.0', d: 1, sev: 'high', fixed: '1.4.2', via: 'Lending.Pdf' },
+    { id: 'Fonts.Shared', v: '2.0.0', d: 1, via: 'Lending.Pdf' },
+    { id: 'QuickCsv', v: '5.1.0', d: 0, sev: 'moderate' },
+    { id: 'Lending.Rates', v: '1.8.0', d: 0 },
+    { id: 'Lending.Common', v: '1.3.0', d: 1, via: 'Lending.Rates' }
+  ];
+  let view = 'direct', mode = 'direct', pinned = false, run = 0;
+
+  const isPinned = p => pinned && !!p.fixed;
+  const verOf = p => isPinned(p) ? p.fixed : p.v;
+  const vulnerable = p => !!p.sev && !isPinned(p);
+  const checked = p => p.d === 0 || mode === 'all';
+  const reported = p => vulnerable(p) && checked(p) && RANK[p.sev] >= RANK[lvlEl.value];
+  const sevCls = p => RANK[p.sev] >= 2 ? 'bad' : 'warn';
+
+  function drawTree(flashId) {
+    const rows = ['<div class="dp-row dp-root"><span class="dp-name">Loans.Api</span><span class="dp-ver">net8.0</span></div>'];
+    let hidden = 0;
+    for (const p of PKGS) {
+      if (p.d === 1 && view === 'direct') { hidden++; continue; }
+      const cls = ['dp-row'];
+      if (p.d) cls.push('dp-d1');
+      if (reported(p)) cls.push('dp-' + sevCls(p));
+      else if (vulnerable(p)) cls.push('dp-miss');
+      if (p.id === flashId) cls.push('dp-flash');
+      const kind = isPinned(p) ? '<span class="pill good">pinned</span>' : `<span class="pill">${p.d ? 'transitive' : 'direct'}</span>`;
+      const adv = vulnerable(p) ? ` <span class="pill ${sevCls(p)}">${p.sev} advisory</span>` : '';
+      let note = '';
+      if (vulnerable(p) && !reported(p)) note = checked(p) ? 'below NuGetAuditLevel' : 'not checked';
+      else if (p.via) note = 'via ' + p.via;
+      rows.push(`<div class="${cls.join(' ')}"><span class="dp-name">${esc(p.id)}</span><span class="dp-ver">${verOf(p)}</span>${kind}${adv}${note ? `<span class="dp-note">${note}</span>` : ''}</div>`);
+    }
+    if (hidden) rows.push(`<div class="dp-row dp-d1 dp-more">+ ${hidden} transitive packages not shown</div>`);
+    treeEl.innerHTML = rows.join('');
+  }
+
+  function drawProps(fresh) {
+    const add = s => `<span class="val">${esc(s)}</span>`;
+    const L = ['<Project>', '  <PropertyGroup>', '    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>'].map(esc);
+    if (pinned) L.push(add('    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>'));
+    L.push(...['  </PropertyGroup>', '  <ItemGroup>',
+      '    <PackageVersion Include="Lending.Pdf" Version="3.2.0" />',
+      '    <PackageVersion Include="QuickCsv" Version="5.1.0" />',
+      '    <PackageVersion Include="Lending.Rates" Version="1.8.0" />'].map(esc));
+    if (pinned) L.push(add('    <PackageVersion Include="ImageKit.Core" Version="1.4.2" />'));
+    L.push(...['  </ItemGroup>', '</Project>'].map(esc));
+    propsEl.innerHTML = L.join('\n');
+    if (fresh) propsEl.scrollLeft = 0;
+  }
+
+  function drawOut() {
+    const L = ['<span class="cm">&gt; dotnet restore</span>', '  Determining projects to restore...'];
+    let n = 0, fail = false;
+    for (const p of PKGS) {
+      if (!p.sev) continue;
+      if (reported(p)) {
+        n++; if (RANK[p.sev] >= 2) fail = true;
+        L.push(`Loans.Api.csproj : <span class="${RANK[p.sev] >= 2 ? 'dp-er' : 'dp-wn'}">warning ${CODE[p.sev]}</span>: Package '${esc(p.id)}' ${verOf(p)} has a known ${p.sev} severity vulnerability, (advisory link)`);
+      } else if (vulnerable(p) && !checked(p)) {
+        L.push(`<span class="cm"># not checked in audit mode direct: ${esc(p.id)} ${verOf(p)} (transitive, ${p.sev})</span>`);
+      } else if (vulnerable(p)) {
+        L.push(`<span class="cm"># below NuGetAuditLevel ${lvlEl.value}: ${esc(p.id)} (${p.sev})</span>`);
+      }
+    }
+    if (!n) L.push('<span class="cm"># no audit warnings</span>');
+    L.push('  Restored src/Loans.Api/Loans.Api.csproj (in 1.2 sec).');
+    outEl.innerHTML = L.join('\n');
+    nEl.textContent = n;
+    ciEl.className = 'pill ' + (fail ? 'bad' : 'good');
+    ciEl.textContent = 'Audit job, NU1903;NU1904 as errors: ' + (fail ? 'fails' : 'passes');
+  }
+
+  function drawAll() { run++; drawTree(); drawProps(); drawOut(); }
+
+  async function togglePin() {
+    const id = ++run;
+    pinned = !pinned;
+    pinBtn.textContent = pinned ? 'Undo pin' : 'Pin it';
+    pinBtn.setAttribute('aria-pressed', String(pinned));
+    if (!pinned) { drawTree(); drawProps(); drawOut(); return; }
+    drawProps(true);
+    outEl.innerHTML = '<span class="cm">&gt; dotnet restore</span>\n  Determining projects to restore...';
+    await sleep(600); if (id !== run) return;
+    drawTree('ImageKit.Core');
+    await sleep(450); if (id !== run) return;
+    drawOut();
+  }
+
+  view = seg(root, 'v', v => { view = v; drawAll(); }) || view;
+  mode = seg(root, 'm', m => { mode = m; drawAll(); }) || mode;
+  lvlEl.addEventListener('change', drawAll);
+  pinBtn.addEventListener('click', togglePin);
+  drawAll();
+})();
+
+/* ---------- CSV injection ---------- */
+(() => {
+  const root = $('#v-xp-inj');
+  if (!root) return;
+  const q = $('#xp-q'), raw = $('#xp-raw'), grid = $('#xp-grid'), res = $('#xp-res'), why = $('#xp-why');
+  const START = '=+-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20';
+  const HEAD = ['LoanId', 'Surname', 'Amount'];
+  let quoting = 'rfc', escf = 'off';
+
+  // what the export writes for the surname field
+  function field(v) {
+    if (!v) return '';
+    const danger = START.includes(v[0]);
+    if (escf === 'on' && danger) return quoting === 'rfc' ? '"\'' + v.replace(/"/g, '""') + '"' : "'" + v;
+    if (quoting === 'naive') return v;
+    return /[,;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+
+  // lenient RFC 4180 reader for one line, the way a spreadsheet splits it
+  function parse(line) {
+    const out = [];
+    let i = 0;
+    for (;;) {
+      let cell = '';
+      if (line[i] === '"') {
+        i++;
+        while (i < line.length) {
+          if (line[i] === '"') {
+            if (line[i + 1] === '"') { cell += '"'; i += 2; continue; }
+            i++; break;
+          }
+          cell += line[i++];
+        }
+      }
+      while (i < line.length && line[i] !== ',') cell += line[i++];
+      out.push(cell);
+      if (i >= line.length) return out;
+      i++;
+    }
+  }
+
+  // tiny calculator: numbers, + - * / ( ) and SUM(...)
+  function calc(s) {
+    let p = 0;
+    const ws = () => { while (s[p] === ' ') p++; };
+    function prim() {
+      ws();
+      if (s.slice(p, p + 4).toUpperCase() === 'SUM(') { p += 4; const v = expr(); ws(); if (s[p] !== ')') throw 0; p++; return v; }
+      if (s[p] === '(') { p++; const v = expr(); ws(); if (s[p] !== ')') throw 0; p++; return v; }
+      if (s[p] === '-') { p++; return -prim(); }
+      if (s[p] === '+') { p++; return prim(); }
+      const m = /^\d+(\.\d+)?/.exec(s.slice(p));
+      if (!m) throw 0;
+      p += m[0].length;
+      return parseFloat(m[0]);
+    }
+    function term() {
+      let v = prim();
+      for (;;) { ws(); if (s[p] === '*') { p++; v *= prim(); } else if (s[p] === '/') { p++; v /= prim(); } else return v; }
+    }
+    function expr() {
+      let v = term();
+      for (;;) { ws(); if (s[p] === '+') { p++; v += term(); } else if (s[p] === '-') { p++; v -= term(); } else return v; }
+    }
+    try { const v = expr(); ws(); return p === s.length && isFinite(v) ? v : null; } catch (e) { return null; }
+  }
+
+  function classify(c) {
+    if (c === '') return { kind: 'empty' };
+    if (c[0] === "'") return { kind: 'esc', html: `<span class="xp-ap">'</span>${esc(c.slice(1))}` };
+    if (/^[+-]?\d+(\.\d+)?$/.test(c)) return { kind: 'num', html: esc(String(Number(c))), lost: /^\+|^0\d/.test(c) };
+    if (START.includes(c[0])) {
+      const body = c.replace(/^[=@\uFF1D\uFF20]/, '');
+      const link = /^HYPERLINK\(\s*"([^"]*)"((?:\s*&\s*[A-Z]+\d+)*)\s*,\s*"([^"]*)"\s*\)$/i.exec(body);
+      if (link) return { kind: 'formula', sub: 'link', html: `<span class="xp-fx">&fnof;</span><span class="xp-link">${esc(link[3])}</span>` };
+      const v = calc(body);
+      if (v !== null) return { kind: 'formula', sub: 'calc', value: v, html: `<span class="xp-fx">&fnof;</span>${esc(String(v))}` };
+      return { kind: 'formula', sub: 'other', html: `<span class="xp-fx">&fnof;</span>${esc(c)}` };
+    }
+    return { kind: 'text', html: esc(c) };
+  }
+
+  function render() {
+    const v = q.value, f = field(v);
+    raw.innerHTML = `${HEAD.join(',')}\n10234,<span class="xp-f">${esc(f)}</span>,250000.00`;
+    const cells = parse(`10234,${f},250000.00`).map(classify);
+    const cols = Math.max(3, cells.length), shifted = cells.length !== 3;
+    const letters = Array.from({ length: cols }, (_, i) => String.fromCharCode(65 + i));
+    const cls = (c, i) => {
+      const k = [];
+      if (c.kind === 'num') k.push('xp-num');
+      if (c.kind === 'formula' || (c.kind === 'num' && c.lost && i === 1)) k.push('xp-bad');
+      else if (shifted && i >= 2) k.push('xp-warn');
+      else if (c.kind === 'esc') k.push('xp-ok');
+      return k.length ? ` class="${k.join(' ')}"` : '';
+    };
+    grid.innerHTML =
+      `<tr><th scope="col"></th>${letters.map(l => `<th scope="col">${l}</th>`).join('')}</tr>` +
+      `<tr><th scope="row">1</th>${letters.map((_, i) => `<td>${HEAD[i] || ''}</td>`).join('')}</tr>` +
+      `<tr><th scope="row">2</th>${letters.map((_, i) => cells[i] ? `<td${cls(cells[i], i)}>${cells[i].html || ''}</td>` : '<td></td>').join('')}</tr>`;
+
+    const formula = cells.find(c => c.kind === 'formula'), sur = cells[1];
+    let tone, label, text;
+    if (formula) {
+      tone = 'bad'; label = 'Runs as a formula';
+      text = formula.sub === 'link'
+        ? 'The cell shows a link. Clicking it opens evil.test with the loan id and amount from this row in the address.'
+        : formula.sub === 'calc'
+          ? `The spreadsheet shows ${formula.value} instead of what the applicant typed. Any other formula would run the same way.`
+          : 'The spreadsheet tries to run the text as a formula instead of showing it.';
+      if (shifted) text += ' The comma also split the value into extra columns.';
+      else if (f[0] === '"') text += ' Quoting did not help: the quotes are removed before the formula runs.';
+    } else if (shifted) {
+      tone = 'bad'; label = 'Columns shifted';
+      text = 'A comma inside the surname split it into more than one cell, so the amount now sits under the wrong heading.';
+    } else if (sur.kind === 'num') {
+      tone = sur.lost ? 'bad' : 'warn'; label = 'Read as a number';
+      text = sur.lost ? 'The spreadsheet turns the text into a number, so the plus sign is gone.' : 'The spreadsheet stores the surname as a number, not as the text typed.';
+    } else if (sur.kind === 'esc') {
+      tone = 'good'; label = 'Shown as text';
+      text = 'The apostrophe in front makes the spreadsheet treat the cell as text, so nothing runs.';
+    } else if (sur.kind === 'empty') {
+      tone = 'good'; label = 'Empty cell';
+      text = 'An empty field is written as nothing between the commas.';
+    } else {
+      tone = 'good'; label = 'Plain text';
+      text = v.includes('"') && quoting === 'rfc'
+        ? 'The quotes inside were doubled in a quoted field, so the spreadsheet shows them as typed.'
+        : /[,;]/.test(v) ? 'The field was wrapped in quotes, so the comma stays inside one cell.' : 'Nothing special in this value, so it arrives as typed.';
+    }
+    res.className = 'pill ' + tone; res.textContent = label; why.textContent = text;
+  }
+
+  quoting = seg(root, 'q', m => { quoting = m; render(); }) || quoting;
+  escf = seg(root, 'f', m => { escf = m; render(); }) || escf;
+  q.addEventListener('input', render);
+  $$('#xp-pre button').forEach(b => b.addEventListener('click', () => { q.value = b.textContent; render(); }));
+  render();
+})();
+
+/* ---------- duplicate submits: no guard vs check then insert vs unique constraint ---------- */
+(() => {
+  const root = $('#v-ip-race');
+  if (!root) return;
+  const tl = $('#ip-tl'), rowsEl = $('#ip-rows'), sqlEl = $('#ip-sql'), countEl = $('#ip-count');
+  const pill = { A: $('#ip-a'), B: $('#ip-b') }, verdict = $('#ip-verdict'), btn = $('#ip-play');
+  const INSERT = 'INSERT dbo.Applications (BrokerId, ExternalRef, Amount)\nVALUES (@BrokerId, @ExternalRef, @Amount);';
+  const SQL = {
+    none: '-- no guard\n' + INSERT,
+    check: 'IF NOT EXISTS (SELECT 1 FROM dbo.Applications\n               WHERE BrokerId = @BrokerId AND ExternalRef = @ExternalRef)\n    INSERT dbo.Applications (BrokerId, ExternalRef, Amount)\n    VALUES (@BrokerId, @ExternalRef, @Amount);',
+    unique: '-- table has UNIQUE (BrokerId, ExternalRef)\nBEGIN TRY\n    ' + INSERT.replace('\n', '\n    ') + '\nEND TRY\nBEGIN CATCH\n    IF ERROR_NUMBER() NOT IN (2601, 2627) THROW;\n    SELECT Id FROM dbo.Applications\n    WHERE BrokerId = @BrokerId AND ExternalRef = @ExternalRef;\nEND CATCH'
+  };
+  // k: '' plain step, 'warn', 'bad', 'good'; row: a row the step inserts; res: the response that step sends
+  const STEPS = {
+    none: [
+      { w: 'A', t: 'INSERT → row #501', row: 501 },
+      { w: 'B', t: 'INSERT → row #502, same reference', k: 'bad', row: 502 },
+      { w: 'A', t: 'returns 201 Created #501', k: 'good', res: ['201 Created #501', 'good'] },
+      { w: 'B', t: 'returns 201 Created #502', k: 'bad', res: ['201 Created #502', 'bad'] }
+    ],
+    check: [
+      { w: 'A', t: 'IF NOT EXISTS → no row found' },
+      { w: 'B', t: 'IF NOT EXISTS → no row found, A hasn’t inserted yet', k: 'warn' },
+      { w: 'A', t: 'INSERT → row #501', row: 501 },
+      { w: 'B', t: 'INSERT → row #502, same reference', k: 'bad', row: 502 },
+      { w: 'A', t: 'returns 201 Created #501', k: 'good', res: ['201 Created #501', 'good'] },
+      { w: 'B', t: 'returns 201 Created #502', k: 'bad', res: ['201 Created #502', 'bad'] }
+    ],
+    unique: [
+      { w: 'A', t: 'INSERT → row #501, key locked until A commits', row: 501 },
+      { w: 'B', t: 'INSERT, same key → waits for A', k: 'warn' },
+      { w: 'A', t: 'commits, returns 201 Created #501', k: 'good', res: ['201 Created #501', 'good'] },
+      { w: 'B', t: 'INSERT fails: error 2627, duplicate key', k: 'warn' },
+      { w: 'B', t: 'CATCH: SELECT → finds row #501' },
+      { w: 'B', t: 'returns 200 OK with existing #501', k: 'good', res: ['200 OK, existing #501', 'good'] }
+    ]
+  };
+  let mode = 'none', run = 0;
+
+  function draw(m, upto, now) {
+    const steps = STEPS[m];
+    let html = '<div class="ip-th">#</div><div class="ip-th">Request A</div><div class="ip-th">Request B</div>';
+    steps.forEach((s, i) => {
+      const later = i > upto ? ' ip-later' : '';
+      const on = i === now ? ' ip-now' : '';
+      const cell = who => s.w === who
+        ? `<div class="ip-c ip-on${s.k ? ' ip-' + s.k : ''}${later}${on}">${esc(s.t)}</div>`
+        : `<div class="ip-c${later}" aria-hidden="true"></div>`;
+      html += `<div class="ip-n${later}">${i + 1}</div>${cell('A')}${cell('B')}`;
+    });
+    tl.innerHTML = html;
+
+    const done = steps.slice(0, upto + 1);
+    const rows = done.filter(s => s.row);
+    rowsEl.innerHTML = rows.length
+      ? rows.map((s, i) => `<span class="chip ${i ? 'ip-dup' : 'ip-row'}${s === steps[now] ? ' pop' : ''}">#${s.row} · BrokerId 7 · REF-1042 · $450,000</span>`).join('')
+      : '<span class="ip-empty">no rows yet</span>';
+    countEl.textContent = rows.length;
+
+    ['A', 'B'].forEach(w => {
+      const r = done.filter(s => s.w === w && s.res).pop();
+      pill[w].className = 'pill' + (r ? ' ' + r.res[1] : '');
+      pill[w].textContent = `${w}: ${r ? r.res[0] : 'waiting'}`;
+    });
+
+    if (upto < steps.length - 1) {
+      verdict.className = 'pill';
+      verdict.textContent = `step ${upto + 1} of ${steps.length}`;
+    } else {
+      const dup = rows.length > 1;
+      verdict.className = 'pill ' + (dup ? 'bad' : 'good');
+      verdict.textContent = dup ? 'Duplicate application' : 'One application, repeat returned existing';
+    }
+  }
+
+  function show(m) {
+    sqlEl.innerHTML = hlSql(SQL[m]);
+    draw(m, STEPS[m].length - 1, -1);
+  }
+
+  async function play() {
+    const id = ++run, m = mode, steps = STEPS[m];
+    sqlEl.innerHTML = hlSql(SQL[m]);
+    draw(m, -1, -1);
+    await sleep(300);
+    for (let i = 0; i < steps.length; i++) {
+      if (id !== run) return;
+      draw(m, i, i);
+      await sleep(steps[i].k === 'warn' ? 900 : 650);
+    }
+    if (id !== run) return;
+    draw(m, steps.length - 1, -1);
+  }
+
+  mode = seg(root, 'm', m => { mode = m; run++; show(m); });
+  btn.addEventListener('click', play);
+  show(mode);
+})();
+
+/* ---------- httpapi: stale DNS with a captured client ---------- */
+(() => {
+  const root = $('#v-ha-dns');
+  if (!root) return;
+  const grid = $('#ha-grid'), logEl = $('#ha-log'), btn = $('#ha-play');
+  const failedEl = $('#ha-failed'), lookEl = $('#ha-lookups'), movedEl = $('#ha-moved');
+  const siteA = $('#ha-site-a'), siteB = $('#ha-site-b');
+  const MIN = 12, PER = 4, MOVE = 3, LIFE = 2;
+  const A = '192.0.2.10 (site A)', B = '198.51.100.20 (site B)';
+  const pad = n => String(n).padStart(2, '0');
+  let mode = 'static', run = 0;
+
+  // one call every 15 s; the connection is replaced every LIFE minutes in 'life' mode
+  function plan(m) {
+    const calls = [], recycles = [], log = [];
+    let site = 'A', failed = 0, moved = null;
+    log.push([0, `00:00  open connection, DNS lookup → ${A}`]);
+    for (let t = 0; t < MIN; t++) {
+      if (m === 'life' && t > 0 && t % LIFE === 0) {
+        const next = t >= MOVE ? 'B' : 'A';
+        recycles.push(t);
+        log.push([t, `${pad(t)}:00  connection is ${LIFE} min old: replaced, DNS lookup → ${next === 'B' ? B : A}`]);
+        if (next === 'B' && site === 'A') moved = t;
+        site = next;
+      }
+      if (t === MOVE) {
+        log.push([t, `${pad(t)}:00  provider points DNS at 198.51.100.20; site A now answers 503`]);
+        if (m === 'static') log.push([t, `${pad(t)}:00  connection to site A is still open: no new DNS lookup`]);
+      }
+      for (let i = 0; i < PER; i++) {
+        const cls = site === 'B' ? 'ha-new' : t < MOVE ? 'ha-ok' : 'ha-fail';
+        if (cls === 'ha-fail') failed++;
+        calls.push({ t, cls });
+      }
+    }
+    log.push([MIN, m === 'static'
+      ? `${pad(MIN)}:00  still on site A: ${failed} calls failed, and counting`
+      : `${pad(MIN)}:00  ${failed} calls failed, all in minute ${MOVE}`]);
+    return { calls, recycles, log, failed, moved };
+  }
+
+  function build(p) {
+    grid.innerHTML = Array.from({ length: MIN }, (_, t) =>
+      `<div class="ha-col${t === MOVE ? ' ha-dns' : ''}"><span class="ha-min">${t}</span>` +
+      '<i class="ha-cell ha-wait"></i>'.repeat(PER) +
+      `<span class="ha-mark">${p.recycles.includes(t) ? '↻' : t === MOVE ? 'DNS' : ''}</span></div>`).join('');
+    return $$('.ha-cell', grid);
+  }
+  function stats(failed, lookups, moved, done) {
+    failedEl.textContent = failed;
+    lookEl.textContent = lookups;
+    movedEl.textContent = moved != null ? moved : done ? 'never' : '–';
+  }
+  function sites(cls) {
+    siteA.classList.toggle('recv', cls === 'ha-ok');
+    siteA.classList.toggle('ha-down', cls === 'ha-fail');
+    siteB.classList.toggle('recv', cls === 'ha-new');
+  }
+  function logLines(lines, newest) {
+    logEl.innerHTML = lines.map((s, i) => `<div${i === newest ? ' class="in"' : ''}>${esc(s)}</div>`).join('');
+  }
+
+  function drawFull() {
+    const p = plan(mode), cells = build(p);
+    cells.forEach((c, i) => { c.className = 'ha-cell ' + p.calls[i].cls; });
+    logLines(p.log.map(l => l[1]), -1);
+    stats(p.failed, 1 + p.recycles.length, p.moved, true);
+    sites(p.calls[p.calls.length - 1].cls);
+  }
+
+  async function play() {
+    const id = ++run, p = plan(mode), cells = build(p), shown = [];
+    let li = 0, failed = 0;
+    logLines([], -1); stats(0, 1, null, false); sites('');
+    for (let k = 0; k < p.calls.length; k++) {
+      const c = p.calls[k];
+      let added = false;
+      while (li < p.log.length && p.log[li][0] <= c.t) { shown.push(p.log[li++][1]); added = true; }
+      if (added) logLines(shown, shown.length - 1);
+      if (c.cls === 'ha-fail') failed++;
+      cells[k].className = 'ha-cell ' + c.cls + (RM ? '' : ' pop');
+      sites(c.cls);
+      stats(failed, 1 + p.recycles.filter(r => r <= c.t).length, p.moved != null && c.t >= p.moved ? p.moved : null, false);
+      await sleep(70);
+      if (id !== run) return;
+    }
+    while (li < p.log.length) shown.push(p.log[li++][1]);
+    logLines(shown, shown.length - 1);
+    stats(p.failed, 1 + p.recycles.length, p.moved, true);
+  }
+
+  mode = seg(root, 'm', m => { mode = m; run++; drawFull(); }) || 'static';
+  btn.addEventListener('click', play);
+  drawFull();
+})();
+
+/* ---------- XSLT namespace match ---------- */
+(() => {
+  const root = $('#v-xs-ns');
+  if (!root) return;
+  const srcEl = $('#xs-src'), sheetEl = $('#xs-sheet'), stepsEl = $('#xs-steps'), outEl = $('#xs-out');
+  const resEl = $('#xs-res'), whyEl = $('#xs-why'), btn = $('#xs-run');
+
+  // source nodes, in path order
+  const NODES = ['LoanPackage', 'Loan', 'LoanId'];
+  const MODES = {
+    none: {
+      prefix: '', bind: false, exclude: false,
+      found: [0, 0, 0],
+      out: '<?xml version="1.0" encoding="utf-8"?>\n<ValuationRequest />',
+      cls: 'bad', label: 'Empty request, no error',
+      why: 'LoanPackage here means "in no namespace". The source root is in urn:example:loan, so the first step finds nothing.'
+    },
+    bound: {
+      prefix: 'ln:', bind: true, exclude: true,
+      found: [1, 1, 1],
+      out: '<?xml version="1.0" encoding="utf-8"?>\n<ValuationRequest>\n  <LoanRef>7731</LoanRef>\n</ValuationRequest>',
+      cls: 'good', label: 'Filled',
+      why: 'ln is bound to the same URI as the source, so every step matches.'
+    },
+    noex: {
+      prefix: 'ln:', bind: true, exclude: false,
+      found: [1, 1, 1],
+      out: '<?xml version="1.0" encoding="utf-8"?>\n<ValuationRequest xmlns:ln="urn:example:loan">\n  <LoanRef>7731</LoanRef>\n</ValuationRequest>',
+      cls: 'warn', label: 'Filled, plus xmlns:ln',
+      why: 'The data is right, but the unused ln declaration is copied onto the output root. A schema check ignores it, but the bytes the partner receives have changed.'
+    }
+  };
+
+  const SRC = [
+    ['<', 0, ' xmlns="urn:example:loan">'],
+    ['  <', 1, '>'],
+    ['    <', 2, '>7731</LoanId>'],
+    ['    <Amount>650000.00</Amount>', -1, ''],
+    ['  </Loan>', -1, ''],
+    ['</LoanPackage>', -1, '']
+  ];
+
+  let mode = 'none', run = 0;
+
+  function drawSource(lit) {
+    srcEl.innerHTML = SRC.map(([a, i, b]) => i < 0 ? esc(a) :
+      `${esc(a)}<span class="xs-node${lit > i ? ' xs-lit' : ''}">${NODES[i]}</span>${esc(b)}`).join('\n');
+  }
+
+  function drawSheet(m) {
+    const M = MODES[m], p = M.prefix;
+    const sel = t => `<span class="xs-sel">${esc(t)}</span>`;
+    const lines = [
+      esc('<xsl:stylesheet version="1.0"'),
+      esc('    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"') + (M.bind || M.exclude ? '' : '>')
+    ];
+    if (M.bind) lines.push(`    <span class="xs-add">${esc('xmlns:ln="urn:example:loan"')}</span>` + (M.exclude ? '' : '>'));
+    if (M.exclude) lines.push(`    <span class="xs-add">${esc('exclude-result-prefixes="ln"')}</span>>`);
+    lines.push(
+      esc('  <xsl:output method="xml" indent="yes"/>'),
+      esc('  <xsl:template match="/">'),
+      esc('    <ValuationRequest>'),
+      esc('      <xsl:for-each select="') + sel(`${p}LoanPackage/${p}Loan`) + esc('">'),
+      esc('        <LoanRef><xsl:value-of select="') + sel(`${p}LoanId`) + esc('"/></LoanRef>'),
+      esc('      </xsl:for-each>'),
+      esc('    </ValuationRequest>'),
+      esc('  </xsl:template>'),
+      esc('</xsl:stylesheet>')
+    );
+    sheetEl.innerHTML = lines.join('\n');
+  }
+
+  // state per step: 'wait' | 'ok' | 'miss' | 'skip'
+  function drawSteps(m, states) {
+    const M = MODES[m];
+    stepsEl.innerHTML = NODES.map((n, i) => {
+      const st = states[i];
+      const note = st === 'ok' ? '1 node' : st === 'miss' ? '0 nodes' : st === 'skip' ? 'not reached' : '\u2026';
+      return `${i ? '<span class="xs-arrow" aria-hidden="true">\u2192</span>' : ''}<span class="xs-step xs-${st}"><code>${M.prefix}${n}</code><small>${note}</small></span>`;
+    }).join('');
+  }
+
+  function finalStates(m) {
+    const f = MODES[m].found, s = [];
+    let stopped = false;
+    for (let i = 0; i < NODES.length; i++) {
+      if (stopped) s.push('skip');
+      else if (f[i]) s.push('ok');
+      else { s.push('miss'); stopped = true; }
+    }
+    return s;
+  }
+
+  function drawResult(m) {
+    const M = MODES[m];
+    outEl.textContent = M.out;
+    resEl.className = 'pill ' + M.cls; resEl.textContent = M.label;
+    whyEl.textContent = M.why;
+  }
+
+  function renderFull(m) {
+    ++run;
+    const s = finalStates(m);
+    drawSheet(m);
+    drawSource(s.filter(x => x === 'ok').length);
+    drawSteps(m, s);
+    drawResult(m);
+    btn.disabled = false;
+  }
+
+  async function play() {
+    const id = ++run, m = mode, fin = finalStates(m);
+    const cur = NODES.map(() => 'wait');
+    btn.disabled = true;
+    drawSource(0); drawSteps(m, cur);
+    outEl.textContent = '\u2026'; resEl.className = 'pill'; resEl.textContent = 'Running'; whyEl.textContent = '';
+    for (let i = 0; i < NODES.length; i++) {
+      await sleep(450);
+      if (id !== run) return;
+      cur[i] = fin[i];
+      drawSteps(m, cur);
+      if (fin[i] === 'ok') drawSource(i + 1);
+    }
+    await sleep(350);
+    if (id !== run) return;
+    drawResult(m);
+    btn.disabled = false;
+  }
+
+  mode = seg(root, 'm', m => { mode = m; renderFull(m); });
+  btn.addEventListener('click', play);
+  renderFull(mode);
+})();
+
+/* ---------- Windows service: start, poll loop, stop request (v-ws-life) ---------- */
+(() => {
+  const fig = $('#v-ws-life');
+  if (!fig) return;
+  const END = 75;
+  const laneScm = $('#ws-lane-scm'), laneCode = $('#ws-lane-code'), axis = $('#ws-axis'), marksEl = $('#ws-marks');
+  const tEl = $('#ws-t'), stateEl = $('#ws-state'), verdictEl = $('#ws-verdict'), logEl = $('#ws-log'), btn = $('#ws-play');
+
+  // shared by the two host scenarios: OnStart returns at once, four polls, stop request at 40 s
+  const hostStart = {
+    scm: [[0, 0.5, 'pend', 'Start pending'], [0.5, 40, 'run', 'Running']],
+    code: [[0, 0.5, 'start', 'OnStart'], [1, 9, 'job', 'job 1'], [13, 21, 'job', 'job 2'], [25, 33, 'job', 'job 3'], [37, 52, 'job', 'job 4 (slow provider)']],
+    log: [
+      [0, '', 'Windows → start request'],
+      [0.5, 'ws-ok', 'host lifetime answers OnStart at once → Running'],
+      [1, '', 'job 1: send valuation request, loan 1041'],
+      [13, '', 'job 2: send valuation request, loan 1042'],
+      [25, '', 'job 3: poll settlement status, loan 1043'],
+      [37, '', 'job 4: send valuation request, loan 1044 (provider slow)'],
+      [40, 'in', 'Windows → stop request: stoppingToken cancelled']
+    ],
+    states: [[0, 'warn', 'Start pending'], [0.5, 'good', 'Running'], [40, 'warn', 'Stop pending']]
+  };
+
+  const S = {
+    block: {
+      scm: [[0, 30, 'pend', 'Start pending'], [30, END, 'fail', 'Start failed: error 1053']],
+      code: [[0, END, 'loop', 'OnStart: poll, sleep, poll … never returns']],
+      marks: [[30, 'bad', '30 s start limit']],
+      log: [
+        [0, '', 'Windows → start request, waits for OnStart to return'],
+        [0.3, '', 'OnStart enters Do … Loop: poll, sleep 1 min, poll'],
+        [30, 'ws-bad', 'no answer after 30 s → error 1053'],
+        [30, 'ws-bad', 'start recorded as failed; at boot nobody sees the message']
+      ],
+      states: [[0, 'warn', 'Start pending'], [30, 'bad', 'Start failed']],
+      verdict: ['bad', 'Start failed: error 1053']
+    },
+    ignore: {
+      scm: [...hostStart.scm, [40, 70, 'pend', 'Stop pending'], [70, END, 'off', 'Stopped']],
+      code: [...hostStart.code, [54, 72, 'cut', 'job 5 cut off']],
+      marks: [[40, 'warn', 'stop request'], [70, 'bad', 'ShutdownTimeout']],
+      log: [...hostStart.log,
+        [52, '', 'job 4 done'],
+        [54, 'ws-bad', 'job 5 started: the loop never checks the token'],
+        [60, '', 'job 5: valuation ordered from provider, loan 1045'],
+        [70, 'ws-bad', '30 s deadline: host stops anyway, process ends'],
+        [70, 'ws-bad', 'job 5 status never saved → ordered again after restart']
+      ],
+      states: [...hostStart.states, [70, '', 'Stopped']],
+      verdict: ['bad', 'Job 5 cut off halfway']
+    },
+    honour: {
+      scm: [...hostStart.scm, [40, 53, 'pend', 'Stop pending'], [53, END, 'off', 'Stopped']],
+      code: [...hostStart.code],
+      marks: [[40, 'warn', 'stop request'], [70, 'muted', 'ShutdownTimeout']],
+      log: [...hostStart.log,
+        [52, 'ws-ok', 'job 4 done, status saved'],
+        [52.5, 'ws-ok', 'loop checks the token: no new job'],
+        [53, 'ws-ok', 'ExecuteAsync returns → host stops → Stopped']
+      ],
+      states: [...hostStart.states, [53, '', 'Stopped']],
+      verdict: ['good', 'Stopped at 53 s, nothing cut off']
+    }
+  };
+
+  const pct = t => (t / END * 100).toFixed(2) + '%';
+  axis.innerHTML = [0, 25, 50, 75].map(v =>
+    `<span style="left:${pct(v)}"${v === 0 ? ' class="ws-a0"' : v === END ? ' class="ws-aend"' : ''}>${v} s</span>`).join('');
+
+  function segs(list, now) {
+    return list.filter(([from]) => from < now).map(([from, to, cls, label]) => {
+      const cut = cls === 'cut' && now >= 70;
+      const end = Math.min(cls === 'cut' ? Math.min(to, 70) : to, now);
+      return `<span class="ws-seg ws-${cls}${cut ? ' ws-cutend' : ''}" style="left:${pct(from)};width:${pct(end - from)}" title="${esc(label)}: ${from}–${end.toFixed(0)} s">${esc(label)}</span>`;
+    }).join('');
+  }
+
+  function draw(sc, now, final) {
+    laneScm.innerHTML = segs(sc.scm, now);
+    laneCode.innerHTML = segs(sc.code, now);
+    marksEl.innerHTML = sc.marks.map((m, i) => [...m, i]).filter(([at]) => at <= now || final).map(([at, cls, label, i]) =>
+      `<i class="ws-mark ws-m-${cls}" style="left:${pct(at)}"></i><span class="ws-mlab ws-m-${cls}${at > END * 0.5 ? ' ws-right' : ''}${i ? ' ws-row2' : ''}" style="left:${pct(at)}">${esc(label)}</span>`).join('') +
+      (final ? '' : `<i class="ws-now" style="left:${pct(now)}"></i>`);
+    logEl.innerHTML = sc.log.filter(([at]) => at <= now).map(([at, cls, text]) =>
+      `<div${cls ? ` class="${cls}"` : ''}>${at.toFixed(1).padStart(5)} s  ${esc(text)}</div>`).join('');
+    logEl.scrollTop = logEl.scrollHeight;
+    const st = sc.states.filter(([at]) => at <= now).pop();
+    stateEl.className = 'pill' + (st[1] ? ' ' + st[1] : '');
+    stateEl.textContent = 'Windows: ' + st[2];
+    tEl.textContent = Math.min(now, END).toFixed(0) + ' s';
+    if (final) { verdictEl.className = 'pill ' + sc.verdict[0]; verdictEl.textContent = sc.verdict[1]; }
+    else { verdictEl.className = 'pill'; verdictEl.textContent = 'running'; }
+  }
+
+  let mode = 'block', run = 0;
+  async function play(animate) {
+    const id = ++run, sc = S[mode];
+    if (!animate || RM) { draw(sc, END, true); return; }
+    btn.textContent = 'Replay';
+    for (let t = 0; t <= END; t += 1) {
+      draw(sc, t, false);
+      await sleep(80);
+      if (id !== run) return;
+    }
+    draw(sc, END, true);
+  }
+  mode = seg(fig, 'm', m => { mode = m; btn.textContent = 'Play'; play(false); }) || mode;
+  btn.addEventListener('click', () => play(true));
+  play(false);
+})();
+
+/* ---------- bulk load race (v-bk-race) ---------- */
+(() => {
+  const fig = $('#v-bk-race');
+  if (!fig) return;
+  const race = $('#bk-race'), playBtn = $('#bk-play'), tripsEl = $('#bk-trips'), ratioEl = $('#bk-ratio'), noteEl = $('#bk-note');
+  // illustrative costs in ms: work per statement, one commit's log write, per-row cost of the one-call methods
+  const EXEC = 0.05, FLUSH = 0.5, TVP_ROW = 0.012, BULK_ROW = 0.006, BULK_START = 5;
+  const DELAY = { lan: 0.2, vpn: 2 };
+  const WAYS = [
+    { k: 'loop', name: 'Loop, one INSERT per row', info: n => `${fmtN(n)} round trips · ${fmtN(n)} commits`, ms: (n, r) => n * (r + EXEC + FLUSH) },
+    { k: 'tx', name: 'Loop inside one transaction', info: n => `${fmtN(n)} round trips · 1 commit`, ms: (n, r) => n * (r + EXEC) + FLUSH },
+    { k: 'tvp', name: 'Table-valued parameter', info: () => '1 round trip · 1 commit', ms: (n, r) => r + n * TVP_ROW + FLUSH },
+    { k: 'bulk', name: 'SqlBulkCopy', info: () => 'a few round trips · 1 commit', ms: (n, r) => 3 * r + BULK_START + n * BULK_ROW + FLUSH }
+  ];
+  function fmtN(n) { return n.toLocaleString('en-AU'); }
+  function fmtT(ms) {
+    if (ms < 10) return ms.toFixed(1) + ' ms';
+    if (ms < 1000) return Math.round(ms) + ' ms';
+    const s = ms / 1000;
+    if (s < 60) return s.toFixed(1) + ' s';
+    const m = Math.floor(s / 60);
+    return `${m} min ${Math.round(s - m * 60)} s`;
+  }
+  let delay = 'lan', rows = 10000, run = 0;
+  function times() { return WAYS.map(w => w.ms(rows, DELAY[delay])); }
+  race.innerHTML = WAYS.map(w => `<div class="bk-row" data-k="${w.k}"><div class="bk-name"><b>${esc(w.name)}</b><span></span></div><div class="bk-bar"><i class="bk-${w.k}"></i></div><div class="bk-time"></div></div>`).join('');
+  const rowEls = $$('.bk-row', race);
+  function paint(ts, upTo) {
+    const max = Math.max(...ts);
+    rowEls.forEach((el, i) => {
+      const shown = upTo === undefined ? ts[i] : Math.min(ts[i], upTo);
+      $('.bk-name span', el).textContent = WAYS[i].info(rows);
+      $('.bk-bar i', el).style.width = (shown / max * 100).toFixed(2) + '%';
+      $('.bk-time', el).textContent = fmtT(shown);
+      el.classList.toggle('bk-run', upTo !== undefined && shown < ts[i]);
+    });
+  }
+  function summary(ts) {
+    const fast = ts.indexOf(Math.min(...ts));
+    tripsEl.textContent = fmtN(rows);
+    ratioEl.textContent = fmtN(Math.round(Math.max(...ts) / ts[fast])) + '\u00d7';
+    let note = `${WAYS[fast].name} is fastest here. `;
+    if (WAYS[fast].k === 'tvp') note += 'For small lists a TVP wins, because bulk copy has a bigger start-up cost.';
+    else if (delay === 'vpn') note += 'Every loop row waits for the network, so the slower link makes the loops far slower and barely touches the one-call methods.';
+    else note += 'The transaction saves the commit wait on every row, but the loop still pays one round trip per row.';
+    noteEl.textContent = note;
+  }
+  function render() { run++; playBtn.textContent = 'Play'; const ts = times(); paint(ts); summary(ts); }
+  async function play() {
+    const id = ++run, ts = times(), max = Math.max(...ts), STEPS = 40;
+    playBtn.textContent = 'Replay';
+    summary(ts);
+    for (let s = 0; s <= STEPS; s++) {
+      if (id !== run) return;
+      paint(ts, max * s / STEPS);
+      await sleep(75);
+    }
+    if (id === run) paint(ts);
+  }
+  delay = seg(fig, 'm', m => { delay = m; render(); }) || delay;
+  rows = Number(seg(fig, 'n', n => { rows = Number(n); render(); }) || rows);
+  playBtn.addEventListener('click', play);
+  render();
+})();
+
 /* ---------- learning tools: tip ids, learned, level filter, links, quizzes ---------- */
 (() => {
   const store = {
@@ -3155,13 +4625,15 @@ function seg(root, attr, onPick) {
   $('.hero').appendChild(bar);
 
   let learned = new Set(store.get('learned', []));
+  let stars = new Set(store.get('stars', []));
+  let notes = store.get('notes', {});
   let level = store.get('level', 'all');
   let hideLearned = store.get('hideLearned', false);
 
   tips.forEach(t => {
     const tools = document.createElement('span');
     tools.className = 'tip-tools';
-    tools.innerHTML = '<button type="button" class="tt-learn" aria-pressed="false" title="Mark this tip as learned">Mark learned</button><button type="button" class="tt-link" title="Copy a link to this tip">Link</button>';
+    tools.innerHTML = '<button type="button" class="tt-learn" aria-pressed="false" title="Mark this tip as learned">Mark learned</button><button type="button" class="tt-star" aria-pressed="false" title="Save this tip to your Saved tips list">☆ Save</button><button type="button" class="tt-note" aria-pressed="false" title="Write a private note on this tip">✎ Note</button><button type="button" class="tt-link" title="Copy a link to this tip">Link</button>';
     const h = $('h3', t);
     if (h) h.appendChild(tools); else t.prepend(tools);
   });
@@ -3171,6 +4643,37 @@ function seg(root, attr, onPick) {
     t.classList.toggle('learned', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.textContent = on ? '✓ Learned' : 'Mark learned';
+    const st = stars.has(t.id), sb = $('.tt-star', t);
+    t.classList.toggle('starred', st);
+    sb.setAttribute('aria-pressed', st ? 'true' : 'false');
+    sb.textContent = st ? '★ Saved' : '☆ Save';
+    // notes: a box under the title while a note exists or the learner opened it
+    const has = !!notes[t.id], nb = $('.tt-note', t);
+    let box = $('.tip-note', t);
+    const typing = box && document.activeElement === $('textarea', box);
+    if (has && !box) box = noteBox(t);
+    if (box && !has && !box.dataset.open && !typing) { box.remove(); box = null; }
+    if (box && has && !typing) $('textarea', box).value = notes[t.id];
+    nb.setAttribute('aria-pressed', box ? 'true' : 'false');
+    nb.textContent = has ? '✎ Note •' : '✎ Note';
+  }
+  function noteBox(t) {
+    const box = document.createElement('div');
+    box.className = 'tip-note';
+    box.innerHTML = '<textarea class="field" rows="3" placeholder="Your note on this tip. Saved in this browser only." aria-label="Your note on this tip"></textarea><small class="tn-msg" aria-live="polite"></small>';
+    const h = $('h3', t); if (h) h.insertAdjacentElement('afterend', box); else t.prepend(box);
+    const ta = $('textarea', box), msg = $('.tn-msg', box); let tm = 0;
+    ta.value = notes[t.id] || '';
+    ta.addEventListener('input', () => {
+      clearTimeout(tm); msg.textContent = '';
+      tm = setTimeout(() => {
+        const v = ta.value.trim();
+        if (v) notes[t.id] = v; else delete notes[t.id];
+        store.set('notes', notes); msg.textContent = v ? 'Saved' : 'Note removed';
+        paintTip(t); document.dispatchEvent(new Event('dfg:notes'));
+      }, 400);
+    });
+    return box;
   }
   function progress() {
     const n = tips.filter(t => learned.has(t.id)).length;
@@ -3207,6 +4710,23 @@ function seg(root, attr, onPick) {
       store.set('learned', [...learned]); paintTip(t); progress();
       return;
     }
+    const sb = e.target.closest('.tt-star');
+    if (sb) {
+      const t = sb.closest('.tip');
+      stars.has(t.id) ? stars.delete(t.id) : stars.add(t.id);
+      store.set('stars', [...stars]); paintTip(t);
+      document.dispatchEvent(new Event('dfg:stars'));
+      return;
+    }
+    const nt = e.target.closest('.tt-note');
+    if (nt) {
+      const t = nt.closest('.tip'), box = $('.tip-note', t);
+      if (box && !notes[t.id]) box.remove();
+      else (box || Object.assign(noteBox(t), {})).dataset.open = '1';
+      paintTip(t);
+      const ta = $('.tip-note textarea', t); if (ta) ta.focus();
+      return;
+    }
     const kb = e.target.closest('.tt-link');
     if (kb) {
       const t = kb.closest('.tip');
@@ -3225,7 +4745,7 @@ function seg(root, attr, onPick) {
   reset.addEventListener('click', () => {
     if (!armed) { reset.textContent = 'Click again to reset'; armed = setTimeout(() => { armed = 0; reset.textContent = 'Reset progress'; }, 3000); return; }
     clearTimeout(armed); armed = 0; reset.textContent = 'Reset progress';
-    learned = new Set(); store.set('learned', []); store.set('quiz', {}); store.set('due', {}); answers = {};
+    learned = new Set(); store.set('learned', []); store.set('quiz', {}); store.set('due', {}); store.set('drills', {}); store.set('bugs', {}); store.set('blanks', {}); store.set('miss', {}); store.set('exam', {}); store.set('fast', {}); store.set('labs', {}); store.set('labdraft', {}); answers = {};
     $$('.quiz').forEach(q => q.dispatchEvent(new Event('repaint'))); refresh();
     document.dispatchEvent(new Event('dfg:due'));
   });
@@ -3273,7 +4793,7 @@ function seg(root, attr, onPick) {
 
   // backup restore (study tools) wrote new progress: reload it
   document.addEventListener('dfg:restore', () => {
-    learned = new Set(store.get('learned', [])); answers = store.get('quiz', {});
+    learned = new Set(store.get('learned', [])); answers = store.get('quiz', {}); stars = new Set(store.get('stars', [])); notes = store.get('notes', {});
     $$('.quiz').forEach(q => q.dispatchEvent(new Event('repaint'))); refresh();
   });
 
@@ -3360,7 +4880,7 @@ function seg(root, attr, onPick) {
     ['strangler fig', /\bstrangler fig\b/i, 'Replacing an old system bit by bit: new parts take over one route at a time until the old system can be switched off.'],
     ['reverse proxy', /\breverse prox(?:y|ies)\b/i, 'A server that receives every request and forwards each one to the app that should handle it. Users only ever see the proxy’s address.'],
     ['SDK-style', /\bSDK-style\b/i, 'The short modern project file format that starts with <Project Sdk="Microsoft.NET.Sdk">. Modern .NET needs it; old .NET Framework projects use a much longer format.'],
-    ['multi-target', /\bmulti-target(?:ing|ed|s)?\b/i, 'Building one project for several frameworks at once, such as net48 and net8.0, so both old and new apps can reference it.'],
+    ['multi-target', /\bmulti-target(?:ing|ed|s)?\b/i, 'Building one project for several frameworks at once, such as net48 and net10.0, so both old and new apps can reference it.'],
     ['naming policy', /\bnaming polic(?:y|ies)\b/i, 'A rule that converts C# property names into JSON names, such as LoanId to loanId (camelCase) or loan_id (snake_case).'],
     ['ISO 8601', /\bISO 8601\b/, 'The international date format that puts the largest unit first, such as 2026-12-15 or 2026-12-15T09:30:00+10:00. It reads the same in every country.'],
     ['metadata cache', /\bmetadata cache\b/i, 'What the serializer remembers about each type, such as its properties and which converter to use, so it doesn’t have to work it out again.'],
@@ -3433,6 +4953,56 @@ function seg(root, attr, onPick) {
     ['consumer-driven contract test', /\bconsumer-driven contract tests?\b/i, 'A test where each client records the requests it sends and the parts of the response it reads, and the API\u2019s build checks that it still meets them.'],
     ['Sunset header', /\bSunset header\b/i, 'An HTTP response header that gives the date after which an endpoint may stop working, so clients know how long they have to move.'],
     ['service descriptor', /\bservice descriptors?\b/i, 'One entry in the DI container’s list of registrations: the service type, the class or factory that provides it, and its lifetime.'],
+    ['retry storm', /\bretry storms?\b/i, 'Many clients retrying failed calls at the same moment. The extra traffic can keep a struggling service down for longer.'],
+    ['token bucket', /\btoken bucket\b/i, 'A rate limit where each request spends a token and tokens refill at a steady rate. A full bucket allows a short burst.'],
+    ['NAT', /\bNAT\b/, 'Network address translation: many computers on one network share a single public IP address, so a server sees them all as one caller.'],
+    ['API gateway', /\bAPI gateways?\b/i, 'A service that sits in front of your APIs and handles shared jobs, such as sign-in checks and rate limits, for every server behind it.'],
+    ['strongly typed id', /\bstrongly typed ids?\b/i, 'A small type, such as LoanId, that wraps a plain number so the compiler can tell one kind of id from another.'],
+    ['primitive obsession', /\bprimitive obsession\b/i, 'Using plain int, decimal or string for business ideas such as a rate or an id, so the unit and the rules are left for every caller to remember.'],
+    ['Result pattern', /\bResult pattern\b/i, 'Returning a value that holds either a success or an error, so expected failures appear in the method\u2019s return type and no exception is thrown.'],
+    ['anaemic domain model', /\banaemic domain models?\b/i, 'Entity classes that hold only data, with getters and setters, while every business rule lives in separate service classes.'],
+    ['machineKey', /\bmachine ?key\b/i, 'The web.config setting that holds the keys a .NET Framework web app uses to sign and encrypt ViewState and forms sign-in cookies. Every server in a farm needs the same one.'],
+    ['key ring', /\bkey ring\b/i, 'The set of keys ASP.NET Core Data Protection uses to encrypt sign-in cookies and antiforgery tokens. It has to be stored somewhere lasting and shared by every server.'],
+    ['System.Web adapters', /\bSystem\.Web adapters\b/i, 'Microsoft packages that let ASP.NET Core code use System.Web-style APIs and ask a running .NET Framework app for its signed-in user and session during a migration.'],
+    ['session fixation', /\bsession fixation\b/i, 'An attack where someone plants a session id in a victim\u2019s browser before sign-in, then uses the same id once the victim has signed in.'],
+    ['characterisation test', /\bcharacteri[sz]ation tests?\b/i, 'A test that records what existing code does today, odd results included, so you can see if a change alters it. It passes as long as nothing changed, even where today\u2019s result is wrong.'],
+    ['seam', /\bseams?\b/i, 'A place where you can change what code does without editing the code there, such as a parameter or an interface that a test can fill in.'],
+    ['parallel change', /\bparallel change\b/i, 'Changing something many callers use in three steps: add the new version beside the old one, move callers over, then remove the old one. Also called expand and contract.'],
+    ['shadow mode', /\bshadow mode\b/i, 'Running new code beside the old code on real requests, keeping the old result and logging any difference, so the new code is checked before anyone relies on it.'],
+    ['audit trail', /\baudit trails?\b/i, 'A record of every change to important data: who made it, when, and what the value was before and after.'],
+    ['temporal table', /\btemporal tables?\b/i, 'A SQL Server table that automatically copies the old version of a row into a history table each time the row is updated or deleted.'],
+    ['interceptor', /\binterceptors?\b/i, 'An EF Core hook that runs your code at a set point, such as just before SaveChanges sends its SQL, and can read or change what happens.'],
+    ['append-only', /\bappend-only\b/i, 'A table that only ever gains new rows. Existing rows are never updated or deleted, so its history can be trusted.'],
+    ['keyed service', /\bkeyed services?\b/i, 'A service registered under a key, such as a name, as well as its type. Code asks for the type and the key together, so several implementations of one interface can sit side by side.'],
+    ['decorator', /\bdecorators?\b/i, 'A class that implements the same interface as another class, wraps it, and adds one job such as logging or caching before passing each call on.'],
+    ['captive dependency', /\bcaptive dependenc(?:y|ies)\b/i, 'A short-lived service, such as a per-request one, held by a longer-lived one, such as a singleton. It then lives as long as its holder and gets shared by every request.'],
+    ['open generic', /\bopen generics?\b/i, 'A generic type with its type parameter left empty, such as typeof(Repository<>). Registering one lets the container build Repository<Loan>, Repository<Applicant> and so on when they are asked for.'],
+    ['transitive package', /\btransitive (?:packages?|dependenc(?:y|ies))\b/i, 'A package your project gets because another package needs it. You never added it yourself, so it is easy to forget it is there.'],
+    ['advisory', /\badvisor(?:y|ies)\b/i, 'A published notice that certain versions of a package have a known security flaw, with its severity and the version that fixes it.'],
+    ['lock file', /\block files?\b/i, 'A file written by restore that records the exact version of every package, so the next restore uses the same ones.'],
+    ['dependency confusion', /\bdependency confusion\b/i, 'An attack where someone publishes a public package with the same name as a company\u2019s internal one, hoping builds download theirs.'],
+    ['CSV injection', /\bCSV injection\b/i, 'An attack where text saved by a user starts with a formula sign, so a spreadsheet runs it as a formula when someone opens the export.'],
+    ['RFC 4180', /\bRFC 4180\b/, 'The short document that describes CSV: commas between fields, CRLF between rows, and fields holding commas, quotes or line breaks wrapped in double quotes.'],
+    ['Content-Disposition', /\bContent-Disposition\b/, 'An HTTP response header that tells the browser whether to show the response or download it as a file (attachment), and what name to save it under.'],
+    ['natural key', /\bnatural keys?\b/i, 'The real-world values that make two records the same thing, such as a broker and the broker\u2019s own reference. A unique constraint on them stops the same thing being saved twice.'],
+    ['Post/Redirect/Get', /\bPost\/Redirect\/Get\b/i, 'After a form post saves something, the server redirects and the browser loads the result with a GET. Refreshing the page then repeats the GET, not the save.'],
+    ['key-range lock', /\bkey-range locks?\b/i, 'A SQL Server lock on a gap between index keys, taken under SERIALIZABLE or HOLDLOCK. It stops other sessions inserting a row into that gap until the transaction ends.'],
+    ['DNS', /\bDNS\b/, 'The Domain Name System. It turns a host name such as api.example.com into the IP address that a connection is opened to.'],
+    ['SOAP', /\bSOAP\b/, 'An older style of web service where each request and response is an XML envelope sent in an HTTP POST, usually described by a WSDL file.'],
+    ['PII', /\bPII\b/, 'Personally identifiable information: anything that identifies a person, such as a name, date of birth, tax file number or account number.'],
+    ['typed client', /\btyped clients?\b/i, 'A class that receives a preconfigured HttpClient from IHttpClientFactory and wraps every call to one API behind methods such as GetOrderAsync.'],
+    ['XXE', /\bXXE\b/, 'XML external entity attack: a DOCTYPE in incoming XML points an entity at a file or URL, and a parser that resolves it pastes what it fetched into the document.'],
+    ['DTD', /\bDTDs?\b/, 'Document Type Definition: an old way to declare an XML document\u2019s structure and entities, in a DOCTYPE block at the top. Modern payloads rarely need one.'],
+    ['extension object', /\bextension objects?\b/i, 'A .NET object passed to an XSLT transform under a namespace URI. The stylesheet calls its public methods as if they were XPath functions.'],
+    ['golden file', /\bgolden[- ]files?\b/i, 'A saved copy of output someone checked by hand once. Tests compare each new run with it, so any change shows up as a failure.'],
+    ['Service Control Manager', /\bService Control Manager\b/, 'The part of Windows that starts, stops and watches services. It sends the start and stop requests and keeps each service\u2019s settings, such as its account and recovery actions.'],
+    ['virtual account', /\bvirtual accounts?\b/i, 'A local service account named NT SERVICE\\ plus the service name, managed by Windows with no password. On the network it acts as the computer\u2019s own account.'],
+    ['content root', /\bcontent root\b/i, 'The folder the .NET host treats as the app\u2019s home. It loads appsettings.json and other content files from there.'],
+    ['self-contained', /\bself-contained\b/i, 'A publish mode that copies the .NET runtime into the app\u2019s folder, so the server needs no .NET install. Runtime fixes arrive only when you publish again.'],
+    ['table-valued parameter', /\btable-valued parameters?\b/i, 'A stored procedure parameter that holds a whole table of rows, declared with a user-defined table type. One call can send hundreds or thousands of rows.'],
+    ['transaction log', /\btransaction log\b/i, 'The file where SQL Server records every change before it counts as saved. A commit waits until its part of the log is written to disk.'],
+    ['staging table', /\bstaging tables?\b/i, 'A plain table that imported rows land in first, so they can be checked and cleaned before anything is copied into the real tables.'],
+    ['set-based', /\bset-based\b/i, 'Working on many rows with one SQL statement, such as an UPDATE joined to a list, instead of looping over the rows one at a time.'],
     ['connection pool', /\bconnection pool\b|\bthe pool\b/i, 'A set of open database connections that .NET reuses, because opening a new one every time is slow.']
   ].sort((a, b) => b[0].length - a[0].length);
   const MAP = Object.fromEntries(TERMS.map(t => [t[0], t]));
@@ -3566,7 +5136,7 @@ function seg(root, attr, onPick) {
   });
 })();
 
-/* ---------- study tools: review quiz, glossary page, cheat sheet, backup ---------- */
+/* ---------- study tools: paths, progress map, review quiz, drills, spot the bug, fill the blank, mixed challenge, mistakes, term match, old vs new, saved tips, glossary, version timeline, cheat sheet, backup ---------- */
 (() => {
   const study = $('#study'); if (!study) return;
   const inFrame = (() => { try { return window.top !== window; } catch (e) { return true; } })();
@@ -3589,13 +5159,29 @@ function seg(root, attr, onPick) {
   row.className = 'st-row';
   row.innerHTML = '<span class="st-lbl">Study tools</span>' +
     '<button type="button" class="btn ghost" data-st="path">Start here</button>' +
+    '<button type="button" class="btn ghost" data-st="daily">Daily challenge <b class="st-dy" hidden></b></button>' +
+    '<button type="button" class="btn ghost" data-st="recent">Recently read</button>' +
+    '<button type="button" class="btn ghost" data-st="map">Progress map</button>' +
     '<button type="button" class="btn ghost" data-st="review">Review quiz</button>' +
     '<button type="button" class="btn ghost" data-st="due">Spaced review <b class="st-due" hidden></b></button>' +
+    '<button type="button" class="btn ghost" data-st="drills">Predict the output</button>' +
+    '<button type="button" class="btn ghost" data-st="bugs">Spot the bug</button>' +
+    '<button type="button" class="btn ghost" data-st="blanks">Fill the blank</button>' +
+    '<button type="button" class="btn ghost" data-st="mixed">Mixed challenge</button>' +
+    '<button type="button" class="btn ghost" data-st="mistakes">My mistakes <b class="st-mm" hidden></b></button>' +
+    '<button type="button" class="btn ghost" data-st="match">Term match</button>' +
+    '<button type="button" class="btn ghost" data-st="exam">Chapter exam</button>' +
+    '<button type="button" class="btn ghost" data-st="interview">Interview mode</button>' +
+    '<button type="button" class="btn ghost" data-st="fast">Which is cheaper?</button>' +
+    '<button type="button" class="btn ghost" data-st="lab">Code lab</button>' +
+    '<button type="button" class="btn ghost" data-st="compare">Old vs new</button>' +
     '<button type="button" class="btn ghost" data-st="flash">Flashcards</button>' +
+    '<button type="button" class="btn ghost" data-st="saved">Saved &amp; notes <b class="st-sv" hidden></b></button>' +
     '<button type="button" class="btn ghost" data-st="glossary">Glossary</button>' +
+    '<button type="button" class="btn ghost" data-st="versions">Version timeline</button>' +
     '<button type="button" class="btn ghost" data-st="cheat">Cheat sheet</button>' +
     '<button type="button" class="btn ghost" data-st="backup">Back up progress</button>' +
-    '<span class="st-keys">Keys: <kbd>j</kbd> <kbd>k</kbd> next / previous tip, <kbd>l</kbd> mark learned</span>';
+    '<span class="st-keys">Keys: <kbd>j</kbd> <kbd>k</kbd> next / previous tip, <kbd>l</kbd> mark learned, <kbd>s</kbd> save, <kbd>n</kbd> note</span>';
   study.appendChild(row);
 
   // one shared panel for all four tools
@@ -3629,7 +5215,7 @@ function seg(root, attr, onPick) {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) close(); });
   row.addEventListener('click', e => {
     const b = e.target.closest('[data-st]'); if (!b) return;
-    ({ review: () => review('studied'), due: () => review('due'), path, flash, glossary, cheat, backup })[b.dataset.st]();
+    ({ review: () => review('studied'), due: () => review('due'), path: () => path(), flash, glossary, cheat, backup, saved, drills, bugs, map, blanks, mixed, mistakes, match, exam: () => exam(), daily, recent, interview, fast, lab, compare: () => compare(), versions: () => versions() })[b.dataset.st]();
     $('.st-x', ov).focus();
   });
 
@@ -3722,10 +5308,10 @@ function seg(root, attr, onPick) {
   /* --- backup: progress lives in one browser, so copy it out and paste it back --- */
   function backup() {
     open('backup', 'Back up progress');
-    const learned = readJSON('learned', []), quiz = readJSON('quiz', {});
-    const data = JSON.stringify({ app: 'dotnet-field-guide', v: 1, saved: new Date().toLocaleDateString('en-CA'), learned, quiz });
+    const learned = readJSON('learned', []), quiz = readJSON('quiz', {}), stars = readJSON('stars', []), notes = readJSON('notes', {});
+    const data = JSON.stringify({ app: 'dotnet-field-guide', v: 1, saved: new Date().toLocaleDateString('en-CA'), learned, quiz, stars, notes });
     body.innerHTML = `<p class="st-note">Progress is saved in this browser only. Another PC, another browser or clearing site data starts from zero. Keep this backup text somewhere safe (a note, an email to yourself) and paste it in on the other browser.</p>
-      <h3 class="st-h">Your backup <small>${plural(learned.length, 'tip')} learned, ${plural(Object.keys(quiz).length, 'quiz answer')}</small></h3>
+      <h3 class="st-h">Your backup <small>${plural(learned.length, 'tip')} learned, ${plural(Object.keys(quiz).length, 'quiz answer')}, ${plural(stars.length, 'saved tip')}, ${plural(Object.keys(notes).length, 'note')}</small></h3>
       <textarea class="field st-ta" id="st-out" readonly rows="4" aria-label="Backup text">${esc(data)}</textarea>
       <div class="st-acts"><button type="button" class="btn" id="st-copy">Copy backup</button>${inFrame ? '' : '<button type="button" class="btn ghost" id="st-dl">Download .json</button>'}</div>
       <h3 class="st-h">Restore from a backup</h3>
@@ -3751,7 +5337,9 @@ function seg(root, attr, onPick) {
       let d;
       try { d = JSON.parse(inTa.value); } catch (e) { return say('That is not valid backup text. Paste the whole text, from { to }.', false); }
       const okShape = d && d.app === 'dotnet-field-guide' && Array.isArray(d.learned) && d.learned.every(x => typeof x === 'string') &&
-        d.quiz && typeof d.quiz === 'object' && Object.values(d.quiz).every(x => Number.isInteger(x));
+        d.quiz && typeof d.quiz === 'object' && Object.values(d.quiz).every(x => Number.isInteger(x)) &&
+        (d.stars === undefined || (Array.isArray(d.stars) && d.stars.every(x => typeof x === 'string'))) &&
+        (d.notes === undefined || (d.notes && typeof d.notes === 'object' && !Array.isArray(d.notes) && Object.values(d.notes).every(x => typeof x === 'string')));
       if (!okShape) return say('That text is not a backup from this guide.', false);
       const replace = b.dataset.restore === 'replace';
       if (replace && armed !== b) { armed = b; b.textContent = 'Click again to replace'; setTimeout(() => { if (armed === b) { armed = 0; b.textContent = 'Replace mine'; } }, 3000); return; }
@@ -3760,17 +5348,129 @@ function seg(root, attr, onPick) {
       const mine = replace ? [] : readJSON('learned', []);
       const learned = [...new Set([...mine, ...d.learned.filter(id => known.has(id))])];
       const quiz = replace ? { ...d.quiz } : { ...d.quiz, ...readJSON('quiz', {}) };
+      const stars = [...new Set([...(replace ? [] : readJSON('stars', [])), ...(d.stars || []).filter(id => known.has(id))])];
+      // merge keeps your own note when both have one for the same tip
+      const notes = Object.fromEntries(Object.entries({ ...(d.notes || {}), ...(replace ? {} : readJSON('notes', {})) }).filter(([id]) => known.has(id)));
       try {
         localStorage.setItem('dfg.learned', JSON.stringify(learned));
         localStorage.setItem('dfg.quiz', JSON.stringify(quiz));
+        localStorage.setItem('dfg.stars', JSON.stringify(stars));
+        localStorage.setItem('dfg.notes', JSON.stringify(notes));
         if (localStorage.getItem('dfg.learned') !== JSON.stringify(learned)) throw new Error('not saved');
       } catch (e) { return say('This browser blocks saved data for this page, so the backup cannot be restored here.', false); }
       document.dispatchEvent(new Event('dfg:restore'));
       const skipped = d.learned.length - d.learned.filter(id => known.has(id)).length;
-      say(`Restored: ${plural(learned.length, 'tip')} learned, ${plural(Object.keys(quiz).length, 'quiz answer')}.` + (skipped ? ` Skipped ${plural(skipped, 'tip')} from the backup that no longer exist here (renamed or removed).` : ''), true);
-      outTa.value = JSON.stringify({ app: 'dotnet-field-guide', v: 1, saved: new Date().toLocaleDateString('en-CA'), learned, quiz });
+      say(`Restored: ${plural(learned.length, 'tip')} learned, ${plural(Object.keys(quiz).length, 'quiz answer')}, ${plural(stars.length, 'saved tip')}, ${plural(Object.keys(notes).length, 'note')}.` + (skipped ? ` Skipped ${plural(skipped, 'tip')} from the backup that no longer exist here (renamed or removed).` : ''), true);
+      outTa.value = JSON.stringify({ app: 'dotnet-field-guide', v: 1, saved: new Date().toLocaleDateString('en-CA'), learned, quiz, stars, notes });
     }));
   }
+
+  /* --- saved tips: the tips you starred, grouped by chapter --- */
+  function saved() {
+    open('saved', 'Saved tips and notes');
+    const ids = new Set(readJSON('stars', []));
+    const groups = secs.map(s => [s, $$('.tip', s).filter(t => ids.has(t.id))]).filter(([, ts]) => ts.length);
+    const n = groups.reduce((a, [, ts]) => a + ts.length, 0);
+    body.innerHTML = n
+      ? `<p class="st-note">${plural(n, 'saved tip')}. Click a title to jump to it.</p>` + groups.map(([s, ts]) =>
+        `<section><h3 class="st-h">${esc(chap(s))}</h3><ul class="st-svl">${ts.map(t => {
+          const h = $('h3', t);
+          return `<li><div class="st-svh"><a href="#${t.id}" data-tip="${t.id}">${esc(h ? titleOf(h) : chap(s))}</a>${t.classList.contains('learned') ? ' <span class="pill good">learned</span>' : ''}<button type="button" class="st-unstar" data-unstar="${t.id}">Remove</button></div><p class="st-note">${esc(whyOf(t))}</p></li>`;
+        }).join('')}</ul></section>`).join('')
+      : '<div class="st-done"><p>No saved tips yet.</p><p class="st-note">Click <b>☆ Save</b> next to any tip title, or press <kbd>s</kbd> while reading it, to keep it here for later.</p></div>';
+    body.insertAdjacentHTML('beforeend', notesHtml());
+  }
+  const svBadge = $('.st-sv', row);
+  function paintSaved() { const n = readJSON('stars', []).filter(id => document.getElementById(id)).length + Object.keys(readJSON('notes', {})).filter(id => document.getElementById(id)).length; svBadge.hidden = !n; svBadge.textContent = n; }
+  document.addEventListener('dfg:stars', paintSaved);
+  document.addEventListener('dfg:notes', paintSaved);
+  document.addEventListener('dfg:restore', paintSaved);
+  paintSaved();
+
+  /* --- version timeline: every version tag on the page, newest first --- */
+  const VRX = /(C#)\s*(\d+(?:\.\d+)?)|(\.NET Framework|\.NET Core|\.NET|EF Core)\s*(\d+(?:\.\d+)?)/g;
+  function versionData() {
+    const fam = { 'C#': [], '.NET': [], 'EF Core': [] }, had = new Set();
+    $$('main .ver').forEach(v => {
+      const t = v.closest('.tip'); if (!t) return;
+      v.textContent.split('·').forEach(part => {
+        const label = part.replace(VRX, ' ').replace(/[/:]/g, ' ').replace(/\s+in\s*$/, '').replace(/\s+/g, ' ').trim();
+        for (const m of part.matchAll(VRX)) {
+          const name = m[1] || m[3], raw = m[2] || m[4], num = parseFloat(raw);
+          const ver = name + ' ' + raw, k = ver + '|' + t.id;
+          if (had.has(k)) continue; had.add(k);
+          const f = name === 'C#' ? 'C#' : name === 'EF Core' ? 'EF Core' : '.NET';
+          // .NET Framework and .NET Core sort before .NET 5+
+          fam[f].push({ ver, key: name === '.NET Framework' ? num - 100 : name === '.NET Core' ? num - 10 : num, t, label });
+        }
+      });
+    });
+    return fam;
+  }
+  function versions(f = 'C#') {
+    const data = versionData();
+    open('versions', 'Version timeline');
+    const groups = new Map();
+    data[f].slice().sort((a, b) => b.key - a.key).forEach(e => { if (!groups.has(e.ver)) groups.set(e.ver, []); groups.get(e.ver).push(e); });
+    body.innerHTML = '<p class="st-note">When each feature in this guide arrived, newest first. Click a tip to read it.</p>' +
+      `<div><div class="seg st-vf" role="group" aria-label="Show versions of">${Object.keys(data).map(k => `<button type="button" data-vf="${esc(k)}" aria-pressed="${k === f}">${esc(k)} <small>${data[k].length}</small></button>`).join('')}</div></div>` +
+      `<ol class="st-tl">${[...groups].map(([ver, es]) => `<li><span class="st-tlv">${esc(ver)}</span><ul>${es.map(e => {
+        const h = $('h3', e.t);
+        return `<li><a href="#${e.t.id}" data-tip="${e.t.id}">${esc(h ? titleOf(h) : '')}</a>${e.label ? ` <small class="st-tll">${esc(e.label)}</small>` : ''}${e.t.classList.contains('learned') ? ' <span class="st-tlok" title="Learned">✓</span>' : ''}<span class="st-tlc">${esc(chap(e.t.closest('.sec')))}</span></li>`;
+      }).join('')}</ul></li>`).join('')}</ol>`;
+  }
+
+  /* --- predict the output: short snippets from the chapters, guess what they print --- */
+  const DR = window.DRILLS || [];
+  let dr = null;
+  function drills() {
+    open('drills', 'Predict the output');
+    const done = readJSON('drills', {});
+    const qs = [...shuffle(DR.filter(d => !done[d.id])), ...shuffle(DR.filter(d => done[d.id]))].slice(0, 8)
+      .map(d => ({ ...d, order: shuffle(d.options.map((_, j) => j)) }));
+    const solved = DR.filter(d => done[d.id]).length;
+    dr = { qs, i: 0, score: 0, note: `${solved} of ${DR.length} drills solved so far. Unsolved ones come first. Read the code, decide what it prints, then pick.` };
+    paintDrill();
+  }
+  function paintDrill() {
+    const { qs, i, score } = dr;
+    if (!qs.length) { body.innerHTML = '<p class="st-note">No drills loaded.</p>'; return; }
+    if (i >= qs.length) {
+      body.innerHTML = `<div class="st-done"><span class="stat">Score <b>${score} / ${qs.length}</b></span><p class="st-note">${DR.filter(d => readJSON('drills', {})[d.id]).length} of ${DR.length} drills solved. A new round starts with the ones still unsolved.</p><div class="st-acts"><button type="button" class="btn" data-dr="again">New round</button></div></div>`;
+      return;
+    }
+    const d = qs[i], sec = document.getElementById(d.sec);
+    body.innerHTML = (i === 0 ? `<p class="st-note">${esc(dr.note)}</p>` : '') + `<div class="st-prog"><span>Drill ${i + 1} of ${qs.length}</span><span class="st-sc">Score ${score}</span></div>` +
+      `<div><pre class="st-code"><code>${d.lang === 'vb' ? hlVb(d.code) : hl(d.code)}</code></pre></div>` +
+      `<fieldset class="qz-q"><legend>${esc(d.q || 'What does this print?')}</legend><div class="qz-opts">${d.order.map(j => `<button type="button" class="qz-opt st-dopt" data-j="${j}">${esc(d.options[j])}</button>`).join('')}</div><p class="qz-why" hidden></p></fieldset>` +
+      `<div class="st-acts">${sec ? `<span class="st-from">From <a href="#${sec.id}" data-go="${sec.id}">${esc(chap(sec))}</a></span>` : ''}<button type="button" class="btn" data-dr="next" hidden>${i + 1 < qs.length ? 'Next drill' : 'See score'}</button></div>`;
+  }
+  body.addEventListener('click', e => {
+    if (mode === 'saved' || mode === 'versions') {
+      const un = e.target.closest('[data-unstar]');
+      if (un) { const t = document.getElementById(un.dataset.unstar), b = t && $('.tt-star', t); if (b) b.click(); const y = body.scrollTop; saved(); body.scrollTop = y; return; }
+      const vf = e.target.closest('[data-vf]');
+      if (vf) { versions(vf.dataset.vf); const b = $(`[data-vf="${vf.dataset.vf}"]`, body); if (b) b.focus(); return; }
+      const tl = e.target.closest('[data-tip]');
+      if (tl) { e.preventDefault(); const t = document.getElementById(tl.dataset.tip); if (t) { reveal(t); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } }
+      return;
+    }
+    if (mode !== 'drills' || !dr) return;
+    const opt = e.target.closest('.qz-opt');
+    if (opt && !opt.disabled) {
+      const d = dr.qs[dr.i], ok = +opt.dataset.j === d.answer;
+      if (ok) { dr.score++; const done = readJSON('drills', {}); done[d.id] = 1; writeJSON('drills', done); }
+      miss('drill:' + d.id, ok);
+      $$('.qz-opt', body).forEach(b => { b.disabled = true; if (+b.dataset.j === d.answer) b.classList.add('right'); else if (b === opt) b.classList.add('wrong'); });
+      const w = $('.qz-why', body); w.hidden = false; w.className = 'qz-why ' + (ok ? 'ok' : 'no');
+      w.innerHTML = `<b>${ok ? 'Right' : 'Not quite'}</b>${esc(d.why)}`;
+      $('.st-sc', body).textContent = 'Score ' + dr.score;
+      const nx = $('[data-dr="next"]', body); nx.hidden = false; nx.focus();
+      return;
+    }
+    const b = e.target.closest('[data-dr]');
+    if (b) { if (b.dataset.dr === 'next') { dr.i++; paintDrill(); } else drills(); const f = $('.qz-opt, [data-dr]', body); if (f) f.focus(); }
+  });
 
   // clicks inside the panel
   body.addEventListener('click', e => {
@@ -3836,17 +5536,23 @@ function seg(root, attr, onPick) {
   document.addEventListener('dfg:restore', paintDue);
   paintDue();
 
-  /* --- learning path: chapters in order per level, with the next one to read --- */
-  function path() {
+  /* --- learning paths: chapters in order per level or per role, with the next one to read --- */
+  const ROLES = [
+    ['level', 'By level', ''],
+    ['legacy', 'Web Forms dev → modern .NET', 'For someone who knows VB.NET, Web Forms and classic ASP and is moving to modern .NET. Starts with what you have, ends with the move.',
+      ['vb', 'webforms', 'cominterop', 'winsvc', 'xslt', 'session', 'idem', 'refactor', 'language', 'async', 'plumbing', 'config', 'middleware', 'testing', 'migration']],
+    ['api', 'API builder', 'Everything to build and run a web API that other teams and brokers depend on.',
+      ['language', 'async', 'plumbing', 'diadv', 'validation', 'domain', 'apidesign', 'contracts', 'idem', 'httpapi', 'middleware', 'security', 'ratelimit', 'exceptions', 'observability', 'testing']],
+    ['data', 'Data & SQL', 'Getting data in and out of SQL Server correctly: safe queries, transactions, money and concurrency.',
+      ['sqlsafety', 'dataaccess', 'bulk', 'idem', 'audit', 'money', 'efcore', 'domain', 'concurrency', 'caching', 'messaging', 'serialization', 'exports']],
+    ['prod', 'Production ready', 'Keeping an app up: errors, retries, limits, flags, background work and finding problems fast.',
+      ['exceptions', 'resilience', 'httpapi', 'observability', 'caching', 'ratelimit', 'flags', 'jobs', 'winsvc', 'deps', 'memory', 'debug', 'cli']]];
+  function path(role = 'level') {
     open('path', 'Start here');
     const learnedIds = new Set(readJSON('learned', [])), answered = readJSON('quiz', {});
     const navOrder = $$('.toc a').map(a => document.getElementById(a.getAttribute('href').slice(1))).filter(s => s && s.classList.contains('sec'));
     const lvlOf = s => { const c = ($('.sec-head .lvl', s) || {}).classList; return !c ? 'int' : c.contains('adv') ? 'adv' : c.contains('tool') ? 'tool' : 'int'; };
-    const routes = [['int', 'Route 1 · Intermediate', 'Everyday C#, data access and the web basics. Start at the top.'],
-      ['adv', 'Route 2 · Advanced', 'Performance, concurrency and reliability. Best after route 1.'],
-      ['tool', 'Any time · Toolbox', 'Tools and debugging tricks to dip into when you need them.']];
-    body.innerHTML = '<p class="st-note">Work down a route in order. A chapter is done when every tip in it is marked learned.</p>' + routes.map(([lv, name, blurb]) => {
-      const list = navOrder.filter(s => lvlOf(s) === lv);
+    const route = (list, name, blurb, ordered) => {
       const rows = list.map(s => {
         const ts = $$('.tip', s), k = ts.filter(t => learnedIds.has(t.id)).length;
         const qn = (QZ[s.id] || []).length, qa = (QZ[s.id] || []).filter((q, i) => answered[s.id + ':' + i] === q.answer).length;
@@ -3854,10 +5560,124 @@ function seg(root, attr, onPick) {
       });
       const next = rows.find(r => !r.done), doneN = rows.filter(r => r.done).length;
       return `<section class="st-route"><h3>${esc(name)} <span class="st-note">${doneN} of ${rows.length} done</span></h3><p class="st-note">${esc(blurb)}</p>` +
-        (next && lv !== 'tool' ? `<button type="button" class="btn st-cont" data-go="${next.s.id}">${doneN ? 'Continue' : 'Begin'}: ${esc(chap(next.s))}</button>` : '') +
-        `<ol class="st-path">${rows.map(r => `<li class="${r.done ? 'done' : r === next && lv !== 'tool' ? 'next' : ''}"><a href="#${r.s.id}" data-go="${r.s.id}">${esc(chap(r.s))}</a><span>${r.done ? '✓ ' : ''}${esc(r.info)}</span></li>`).join('')}</ol></section>`;
-    }).join('');
+        (next && ordered ? `<button type="button" class="btn st-cont" data-go="${next.s.id}">${doneN ? 'Continue' : 'Begin'}: ${esc(chap(next.s))}</button>` : '') +
+        `<ol class="st-path">${rows.map(r => `<li class="${r.done ? 'done' : r === next && ordered ? 'next' : ''}"><a href="#${r.s.id}" data-go="${r.s.id}">${esc(chap(r.s))}</a><span>${r.done ? '✓ ' : ''}${esc(r.info)}</span></li>`).join('')}</ol></section>`;
+    };
+    const tabs = `<div><div class="seg st-rf" role="group" aria-label="Route">${ROLES.map(([k, n]) => `<button type="button" data-role="${k}" aria-pressed="${k === role}">${esc(n)}</button>`).join('')}</div></div>`;
+    if (role === 'level') {
+      const levels = [['int', 'Route 1 · Intermediate', 'Everyday C#, data access and the web basics. Start at the top.'],
+        ['adv', 'Route 2 · Advanced', 'Performance, concurrency and reliability. Best after route 1.'],
+        ['tool', 'Any time · Toolbox', 'Tools and debugging tricks to dip into when you need them.']];
+      body.innerHTML = '<p class="st-note">Work down a route in order. A chapter is done when every tip in it is marked learned. Or pick a role for a shorter route aimed at one job.</p>' + tabs +
+        levels.map(([lv, name, blurb]) => route(navOrder.filter(s => lvlOf(s) === lv), name, blurb, lv !== 'tool')).join('');
+      return;
+    }
+    const [, name, blurb, ids] = ROLES.find(r => r[0] === role);
+    const list = ids.map(id => document.getElementById(id)).filter(s => s && s.classList.contains('sec'));
+    body.innerHTML = '<p class="st-note">A route for one job, in reading order. A chapter can sit in more than one route; progress is shared.</p>' + tabs + route(list, name, blurb, true);
   }
+  body.addEventListener('click', e => {
+    if (mode !== 'path') return;
+    const b = e.target.closest('[data-role]'); if (!b) return;
+    path(b.dataset.role); const f = $(`[data-role="${b.dataset.role}"]`, body); if (f) f.focus();
+  });
+
+  /* --- progress map: every chapter as a tile, shaded by tips learned, quiz right and practice solved --- */
+  function mastery(s, st) {
+    const ts = $$('.tip', s), qs = QZ[s.id] || [];
+    const tl = ts.filter(t => st.learned.has(t.id)).length, qa = qs.filter((q, i) => st.quiz[s.id + ':' + i] === q.answer).length;
+    const pr = [...(window.DRILLS || []).filter(d => d.sec === s.id).map(d => !!st.drills[d.id]), ...(window.BUGS || []).filter(d => d.sec === s.id).map(d => !!st.bugs[d.id]), ...(window.LABS || []).filter(d => d.sec === s.id).map(d => !!st.labs[d.id])];
+    const pd = pr.filter(Boolean).length, parts = [];
+    if (ts.length) parts.push(tl / ts.length);
+    if (qs.length) parts.push(qa / qs.length);
+    if (pr.length) parts.push(pd / pr.length);
+    const pct = parts.length ? Math.round(100 * parts.reduce((a, b) => a + b, 0) / parts.length) : 0;
+    return { pct, info: [`${tl}/${ts.length} tips`, qs.length ? `quiz ${qa}/${qs.length}` : '', pr.length ? `practice ${pd}/${pr.length}` : ''].filter(Boolean).join(' · ') };
+  }
+  function map() {
+    open('map', 'Progress map');
+    const ex = readJSON('exam', {});
+    const st = { learned: new Set(readJSON('learned', [])), quiz: readJSON('quiz', {}), drills: readJSON('drills', {}), bugs: readJSON('bugs', {}), labs: readJSON('labs', {}) };
+    const groups = $$('.toc h4').map(h => [h.textContent.trim(), h.nextElementSibling ? $$('a', h.nextElementSibling).map(a => document.getElementById(a.getAttribute('href').slice(1))).filter(s => s && s.classList.contains('sec')) : []]).filter(([, ss]) => ss.length);
+    const all = groups.flatMap(([, ss]) => ss).map(s => ({ s, m: mastery(s, st) }));
+    const by = new Map(all.map(x => [x.s, x.m]));
+    const band = p => p >= 90 ? 4 : p >= 60 ? 3 : p >= 30 ? 2 : p > 0 ? 1 : 0;
+    const strong = all.filter(x => x.m.pct >= 90).length, started = all.filter(x => x.m.pct > 0);
+    const weak = started.filter(x => x.m.pct < 60).sort((a, b) => a.m.pct - b.m.pct)[0];
+    body.innerHTML = '<p class="st-note">Each tile is a chapter. Its score averages three things: tips marked learned, quiz questions answered right, and its practice snippets solved (predict the output and spot the bug). Click a tile to open the chapter.</p>' +
+      `<div class="st-mstat"><span class="stat">Mastered (90%+) <b>${strong} / ${all.length}</b></span><span class="stat">Started <b>${started.length}</b></span>${weak ? `<button type="button" class="btn ghost" data-go="${weak.s.id}">Weakest started: ${esc(chap(weak.s))} (${weak.m.pct}%)</button>` : ''}</div>` +
+      '<p class="st-mleg"><span class="st-sw b0"></span>not started <span class="st-sw b1"></span>under 30% <span class="st-sw b2"></span>30–59% <span class="st-sw b3"></span>60–89% <span class="st-sw b4"></span>90%+</p>' +
+      groups.map(([g, ss]) => `<section><h3 class="st-h">${esc(g)}</h3><div class="st-map">${ss.map(s => {
+        const m = by.get(s);
+        return `<a href="#${s.id}" data-go="${s.id}" class="st-tile b${band(m.pct)}" title="${esc(m.info)}"><b>${esc(chap(s))}${ex[s.id] ? ' <i class="st-exok" title="Exam passed">✓</i>' : ''}</b><span>${m.pct}%</span><small>${esc(m.info)}</small></a>`;
+      }).join('')}</div></section>`).join('');
+  }
+
+  /* --- spot the bug: each snippet has one wrong line; click it --- */
+  const BG = window.BUGS || [];
+  let bg = null;
+  const hlBy = (lang, s) => lang === 'vb' ? hlVb(s) : lang === 'sql' ? hlSql(s) : lang === 'xml' ? hlXml(s) : hl(s);
+  function bugs() {
+    open('bugs', 'Spot the bug');
+    const done = readJSON('bugs', {});
+    const qs = [...shuffle(BG.filter(d => !done[d.id])), ...shuffle(BG.filter(d => done[d.id]))].slice(0, 6);
+    bg = { qs, i: 0, score: 0, note: `${BG.filter(d => done[d.id]).length} of ${BG.length} solved so far. Unsolved ones come first. Each snippet has exactly one wrong line: click it. You get one try.` };
+    paintBug();
+  }
+  function paintBug() {
+    const { qs, i, score } = bg;
+    if (!qs.length) { body.innerHTML = '<p class="st-note">No snippets loaded.</p>'; return; }
+    if (i >= qs.length) {
+      body.innerHTML = `<div class="st-done"><span class="stat">Score <b>${score} / ${qs.length}</b></span><p class="st-note">${BG.filter(d => readJSON('bugs', {})[d.id]).length} of ${BG.length} solved. A new round starts with the ones still unsolved.</p><div class="st-acts"><button type="button" class="btn" data-bg="again">New round</button></div></div>`;
+      return;
+    }
+    const d = qs[i], sec = document.getElementById(d.sec), lines = d.code.split('\n');
+    body.innerHTML = (i === 0 ? `<p class="st-note">${esc(bg.note)}</p>` : '') + `<div class="st-prog"><span>Snippet ${i + 1} of ${qs.length}</span><span class="st-sc">Score ${score}</span></div>` +
+      `<p class="st-btask"><b>Meant to:</b> ${esc(d.title)}</p>` +
+      `<div><ol class="st-bug" aria-label="Code lines: choose the wrong one">${lines.map((l, n) => `<li><button type="button" class="st-bl" data-ln="${n + 1}"><span class="st-bn">${n + 1}</span><code>${hlBy(d.lang, l) || ' '}</code></button></li>`).join('')}</ol></div>` +
+      '<div class="st-bres" hidden></div>' +
+      `<div class="st-acts">${sec ? `<span class="st-from">From <a href="#${sec.id}" data-go="${sec.id}">${esc(chap(sec))}</a></span>` : ''}<button type="button" class="btn" data-bg="next" hidden>${i + 1 < qs.length ? 'Next snippet' : 'See score'}</button></div>`;
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'bugs' || !bg) return;
+    const ln = e.target.closest('.st-bl');
+    if (ln && !ln.disabled) {
+      const d = bg.qs[bg.i], ok = +ln.dataset.ln === d.bug;
+      if (ok) { bg.score++; const done = readJSON('bugs', {}); done[d.id] = 1; writeJSON('bugs', done); }
+      miss('bug:' + d.id, ok);
+      $$('.st-bl', body).forEach(b => { b.disabled = true; if (+b.dataset.ln === d.bug) b.classList.add('right'); else if (b === ln) b.classList.add('wrong'); });
+      const r = $('.st-bres', body); r.hidden = false; r.className = 'st-bres qz-why ' + (ok ? 'ok' : 'no');
+      r.innerHTML = `<b>${ok ? 'Right' : `Not quite: it is line ${d.bug}`}</b>${esc(d.why)}<span class="st-bfix">Fixed line</span><div><pre class="st-code"><code>${hlBy(d.lang, d.fix)}</code></pre></div>`;
+      $('.st-sc', body).textContent = 'Score ' + bg.score;
+      const nx = $('[data-bg="next"]', body); nx.hidden = false; nx.focus();
+      return;
+    }
+    const b = e.target.closest('[data-bg]');
+    if (b) { if (b.dataset.bg === 'next') { bg.i++; paintBug(); } else bugs(); const f = $('.st-bl, [data-bg]', body); if (f) f.focus(); }
+  });
+
+  /* --- old vs new: the same task in Web Forms / classic ASP and in ASP.NET Core --- */
+  const PR = window.PAIRS || [];
+  function compare(i = 0) {
+    open('compare', 'Old vs new');
+    if (!PR.length) { body.innerHTML = '<p class="st-note">No pairs loaded.</p>'; return; }
+    i = (i + PR.length) % PR.length;
+    const p = PR[i], sec = document.getElementById(p.sec);
+    const side = (c, cls) => `<div class="st-cside ${cls}"><p class="st-clbl">${esc(c.label)}</p><div><pre class="st-code"><code>${hlBy(c.lang, c.code)}</code></pre></div></div>`;
+    body.innerHTML = '<p class="st-note">The same everyday task written the old way and the modern way. Use it to read code you inherit, or to translate it.</p>' +
+      `<div class="st-cnav"><select class="field st-csel" aria-label="Task">${PR.map((x, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}</select><button type="button" class="btn ghost" data-cp="prev">Previous</button><span class="st-fcn">${i + 1} / ${PR.length}</span><button type="button" class="btn ghost" data-cp="next">Next</button></div>` +
+      `<div class="st-cmp">${side(p.old, 'old')}${side(p.neu, 'neu')}</div>` +
+      `<p class="qz-why ok st-cwhy"><b>Why</b>${esc(p.why)}</p>` +
+      (sec ? `<div class="st-acts"><span class="st-from">More in <a href="#${sec.id}" data-go="${sec.id}">${esc(chap(sec))}</a></span></div>` : '');
+    cp = i;
+    $('.st-csel', body).addEventListener('change', e => { compare(+e.target.value); $('.st-csel', body).focus(); });
+  }
+  let cp = 0;
+  body.addEventListener('click', e => {
+    if (mode !== 'compare') return;
+    const b = e.target.closest('[data-cp]'); if (!b) return;
+    const a = b.dataset.cp; compare(cp + (a === 'next' ? 1 : -1)); const f = $(`[data-cp="${a}"]`, body); if (f) f.focus();
+  });
 
   /* --- flashcards: every glossary term, term on the front, definition on the back --- */
   let fc = null;
@@ -3893,6 +5713,476 @@ function seg(root, attr, onPick) {
     e.preventDefault(); fcDo(a);
   });
 
+  /* --- shared round engine: quiz, drill, bug and blank items in one run (fill the blank, mixed challenge, mistakes retry) --- */
+  const BL = window.BLANKS || [];
+  const KIND = { quiz: 'Quiz', drill: 'Predict the output', bug: 'Spot the bug', blank: 'Fill the blank' };
+  function itemOf(key) {
+    const c = key.indexOf(':'), kind = key.slice(0, c), id = key.slice(c + 1);
+    if (kind === 'quiz') { const [sid, qi] = id.split(':'), q = QZ[sid] && QZ[sid][+qi]; return q && document.getElementById(sid) ? { ...q, kind, key, id, sec: sid } : null; }
+    const src = { drill: DR, bug: BG, blank: BL }[kind], d = src && src.find(x => x.id === id);
+    return d ? { ...d, kind, key } : null;
+  }
+  const fmt = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  let rn = null, tick = 0;
+  function round(items, cfg) {
+    clearInterval(tick);
+    rn = { items: items.filter(Boolean), i: 0, score: 0, t0: Date.now(), cfg, over: false };
+    open('round', cfg.title);
+    paintRound();
+    if (cfg.timed) tick = setInterval(() => {
+      if (mode !== 'round' || !rn || rn.over) { clearInterval(tick); return; }
+      const el = $('.st-time', body); if (el) el.textContent = fmt(Date.now() - rn.t0);
+    }, 1000);
+  }
+  function paintRound() {
+    const { items, i, score, cfg } = rn;
+    if (!items.length) { body.innerHTML = `<div class="st-done"><p>${esc(cfg.empty || 'Nothing here yet.')}</p></div>`; return; }
+    if (i >= items.length) { rn.over = true; clearInterval(tick); body.innerHTML = cfg.end(rn); const f = $('[data-ra]', body); if (f) f.focus(); return; }
+    const it = items[i], sec = document.getElementById(it.sec);
+    let mid;
+    if (it.kind === 'quiz' || it.kind === 'drill') {
+      it.order = it.order || shuffle(it.options.map((_, j) => j));
+      mid = (it.kind === 'drill' ? `<div><pre class="st-code"><code>${hlBy(it.lang, it.code)}</code></pre></div>` : '') +
+        `<fieldset class="qz-q"><legend>${esc(it.kind === 'drill' ? (it.q || 'What does this print?') : it.q)}</legend><div class="qz-opts">${it.order.map(j => `<button type="button" class="qz-opt" data-rj="${j}">${esc(it.options[j])}</button>`).join('')}</div></fieldset>`;
+    } else if (it.kind === 'bug') {
+      mid = `<p class="st-btask"><b>Meant to:</b> ${esc(it.title)}</p><div><ol class="st-bug" aria-label="Code lines: choose the wrong one">${it.code.split('\n').map((l, n) => `<li><button type="button" class="st-bl" data-rl="${n + 1}"><span class="st-bn">${n + 1}</span><code>${hlBy(it.lang, l) || ' '}</code></button></li>`).join('')}</ol></div>`;
+    } else {
+      const at = it.code.indexOf('___'), a = it.code.slice(0, at), b = it.code.slice(at + 3);
+      const w = Math.max(6, ...it.answers.map(x => x.length + 1));
+      mid = `<p class="st-btask"><b>Meant to:</b> ${esc(it.title)}</p><div><pre class="st-code st-blank"><code>${hlBy(it.lang, a)}<input class="st-bin" type="text" size="${w}" aria-label="Missing word" autocomplete="off" autocapitalize="off" spellcheck="false">${hlBy(it.lang, b)}</code></pre></div>` +
+        `<div class="st-acts"><button type="button" class="btn" data-rb="check">Check</button><button type="button" class="btn ghost" data-rb="hint">Hint</button><span class="st-note st-hint" hidden>${esc(it.hint || '')}</span></div>`;
+    }
+    body.innerHTML = (i === 0 && cfg.note ? `<p class="st-note">${esc(cfg.note)}</p>` : '') +
+      `<div class="st-prog"><span>${esc(KIND[it.kind])} · ${i + 1} of ${items.length}</span>${cfg.timed ? `<span class="st-time">${fmt(Date.now() - rn.t0)}</span>` : ''}<span class="st-sc">Score ${score}</span></div>` +
+      mid + '<div class="st-bres" hidden></div>' +
+      `<div class="st-acts">${sec ? `<span class="st-from">From <a href="#${sec.id}" data-go="${sec.id}">${esc(chap(sec))}</a></span>` : ''}<button type="button" class="btn" data-rn hidden>${i + 1 < items.length ? 'Next' : 'See score'}</button></div>`;
+    const inp = $('.st-bin', body); if (inp) inp.focus();
+  }
+  function settle(ok, pre = '', post = '') {
+    const it = rn.items[rn.i];
+    if (ok) rn.score++;
+    if (it.kind === 'quiz') document.dispatchEvent(new CustomEvent('dfg:answer', { detail: { key: it.id, ok } }));
+    else {
+      miss(it.key, ok);
+      if (ok) { const k = { drill: 'drills', bug: 'bugs', blank: 'blanks' }[it.kind], done = readJSON(k, {}); done[it.id] = 1; writeJSON(k, done); }
+    }
+    const r = $('.st-bres', body); r.hidden = false; r.className = 'st-bres qz-why ' + (ok ? 'ok' : 'no');
+    r.innerHTML = `<b>${ok ? 'Right' : 'Not quite'}</b>${pre}${esc(it.why)}${post}`;
+    if (rn.cfg.onSettle) rn.cfg.onSettle(ok);
+    $('.st-sc', body).textContent = 'Score ' + rn.score;
+    const nx = $('[data-rn]', body); nx.hidden = false; nx.focus();
+  }
+  function checkBlank() {
+    const it = rn.items[rn.i], inp = $('.st-bin', body);
+    if (!inp || inp.disabled) return;
+    const v = inp.value.trim().replace(/;$/, '');
+    if (!v) { inp.focus(); return; }
+    const norm = s => it.lang === 'vb' || it.lang === 'sql' ? s.toLowerCase() : s;
+    const ok = it.answers.some(a => norm(a) === norm(v));
+    inp.disabled = true; inp.classList.add(ok ? 'right' : 'wrong');
+    $$('[data-rb]', body).forEach(b => { b.disabled = true; });
+    settle(ok, ok ? '' : `The missing word is <code>${esc(it.answers[0])}</code>. `);
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'round' || !rn) return;
+    if (e.target.closest('[data-ra]')) { rn.cfg.again(); return; }
+    if (rn.over) return;
+    const it = rn.items[rn.i];
+    const o = e.target.closest('[data-rj]');
+    if (o && !o.disabled) {
+      const ok = +o.dataset.rj === it.answer;
+      $$('[data-rj]', body).forEach(b => { b.disabled = true; if (+b.dataset.rj === it.answer) b.classList.add('right'); else if (b === o) b.classList.add('wrong'); });
+      settle(ok); return;
+    }
+    const l = e.target.closest('[data-rl]');
+    if (l && !l.disabled) {
+      const ok = +l.dataset.rl === it.bug;
+      $$('[data-rl]', body).forEach(b => { b.disabled = true; if (+b.dataset.rl === it.bug) b.classList.add('right'); else if (b === l) b.classList.add('wrong'); });
+      settle(ok, ok ? '' : `It is line ${it.bug}. `, `<span class="st-bfix">Fixed line</span><div><pre class="st-code"><code>${hlBy(it.lang, it.fix)}</code></pre></div>`); return;
+    }
+    const b = e.target.closest('[data-rb]');
+    if (b && !b.disabled) { if (b.dataset.rb === 'hint') { $('.st-hint', body).hidden = false; b.disabled = true; const inp = $('.st-bin', body); if (inp) inp.focus(); } else checkBlank(); return; }
+    if (e.target.closest('[data-rn]')) {
+      rn.i++; paintRound();
+      if (!$('.st-bin', body)) { const f = $('[data-rj], [data-rl], [data-ra]', body); if (f) f.focus(); }
+    }
+  });
+  body.addEventListener('keydown', e => {
+    if (mode === 'round' && e.key === 'Enter' && e.target.classList && e.target.classList.contains('st-bin')) { e.preventDefault(); checkBlank(); }
+  });
+
+  /* --- fill the blank: type the one missing word --- */
+  function blanks() {
+    const done = readJSON('blanks', {});
+    const items = [...shuffle(BL.filter(d => !done[d.id])), ...shuffle(BL.filter(d => done[d.id]))].slice(0, 8).map(d => itemOf('blank:' + d.id));
+    round(items, {
+      title: 'Fill the blank', empty: 'No blanks loaded.',
+      note: `${BL.filter(d => done[d.id]).length} of ${BL.length} solved so far. Type the one missing word and press Enter. Unsolved ones come first.`,
+      end: r => `<div class="st-done"><span class="stat">Score <b>${r.score} / ${r.items.length}</b></span><p class="st-note">${BL.filter(d => readJSON('blanks', {})[d.id]).length} of ${BL.length} solved. A new round starts with the ones still unsolved.</p><div class="st-acts"><button type="button" class="btn" data-ra>New round</button></div></div>`,
+      again: blanks
+    });
+  }
+
+  /* --- mixed challenge: ten items from every kind, against the clock --- */
+  function mixed() {
+    const pick = (a, n) => shuffle(a.slice()).slice(0, n);
+    const quizKeys = Object.keys(QZ).filter(s => document.getElementById(s)).flatMap(s => QZ[s].map((_, i) => `quiz:${s}:${i}`));
+    const items = shuffle([...pick(quizKeys, 4), ...pick(DR.map(d => 'drill:' + d.id), 2), ...pick(BG.map(d => 'bug:' + d.id), 2), ...pick(BL.map(d => 'blank:' + d.id), 2)]).map(itemOf);
+    const best = readJSON('best', null);
+    round(items, {
+      title: 'Mixed challenge', timed: true, empty: 'Nothing to mix yet.',
+      note: `Ten items from quizzes, predict the output, spot the bug and fill the blank, against the clock. ${best ? `Your best: ${best.score} / ${best.of} in ${fmt(best.ms)}.` : 'No best score yet.'}`,
+      end: r => {
+        const ms = Date.now() - r.t0, b = readJSON('best', null), n = r.items.length;
+        const better = !b || r.score > b.score || (r.score === b.score && ms < b.ms);
+        if (better) writeJSON('best', { score: r.score, of: n, ms });
+        return `<div class="st-done"><span class="stat">Score <b>${r.score} / ${n}</b></span> <span class="stat">Time <b>${fmt(ms)}</b></span><p class="st-note">${better ? 'A new best for this browser.' : `Your best is ${b.score} / ${b.of} in ${fmt(b.ms)}.`} Anything you got wrong is now in My mistakes.</p><div class="st-acts"><button type="button" class="btn" data-ra>Try again</button></div></div>`;
+      },
+      again: mixed
+    });
+  }
+
+  /* --- my mistakes: everything answered wrong and not yet answered right --- */
+  function miss(key, ok) {
+    const m = readJSON('miss', {});
+    if (ok) delete m[key]; else m[key] = Date.now();
+    writeJSON('miss', m); paintMiss();
+  }
+  const missKeys = () => Object.keys(readJSON('miss', {})).filter(k => itemOf(k));
+  document.addEventListener('dfg:answer', e => { const { key, ok } = e.detail || {}; if (key) miss('quiz:' + key, ok); });
+  function mistakes() {
+    open('mistakes', 'My mistakes');
+    const items = missKeys().map(itemOf);
+    if (!items.length) {
+      body.innerHTML = '<div class="st-done"><p>No mistakes on record.</p><p class="st-note">Anything you answer wrong in a chapter quiz, the review, predict the output, spot the bug, fill the blank or the mixed challenge lands here. Get it right later and it drops off.</p></div>';
+      return;
+    }
+    const label = it => it.kind === 'quiz' ? it.q : it.kind === 'drill' ? (it.code.split('\n').find(l => l.trim()) || '') : it.title;
+    const groups = secs.map(s => [s, items.filter(it => it.sec === s.id)]).filter(([, g]) => g.length);
+    body.innerHTML = `<p class="st-note">${plural(items.length, 'item')} answered wrong and not got right since. Each one you get right in a retry drops off the list.</p>` +
+      `<div class="st-acts"><button type="button" class="btn" data-mm>Retry ${items.length > 10 ? '10 of them' : items.length === 1 ? 'it' : 'them'}</button></div>` +
+      groups.map(([s, g]) => `<section><h3 class="st-h">${esc(chap(s))}</h3><ul class="st-mml">${g.map(it => `<li><span class="pill">${esc(KIND[it.kind])}</span> ${esc(label(it))}</li>`).join('')}</ul></section>`).join('');
+  }
+  function retry() {
+    round(shuffle(missKeys()).slice(0, 10).map(itemOf), {
+      title: 'My mistakes', note: 'Get one right and it drops off your list.',
+      end: r => `<div class="st-done"><span class="stat">Score <b>${r.score} / ${r.items.length}</b></span><p class="st-note">${plural(missKeys().length, 'mistake')} left on your list.</p><div class="st-acts"><button type="button" class="btn" data-ra>Back to the list</button></div></div>`,
+      again: mistakes
+    });
+  }
+  body.addEventListener('click', e => { if (mode === 'mistakes' && e.target.closest('[data-mm]')) { retry(); } });
+  const mmBadge = $('.st-mm', row);
+  function paintMiss() { const n = missKeys().length; mmBadge.hidden = !n; mmBadge.textContent = n; }
+  // first visit after this feature: chapter quiz answers that were wrong seed the list
+  if (localStorage.getItem('dfg.miss') === null) {
+    const seed = {};
+    Object.entries(readJSON('quiz', {})).forEach(([k, a]) => { const [s, i] = k.split(':'), q = QZ[s] && QZ[s][+i]; if (q && a !== q.answer) seed['quiz:' + k] = Date.now(); });
+    writeJSON('miss', seed);
+  }
+  document.addEventListener('dfg:due', paintMiss);
+  document.addEventListener('dfg:restore', paintMiss);
+  paintMiss();
+
+  /* --- term match: pair six glossary terms with their definitions --- */
+  let tm = null;
+  function match() {
+    open('match', 'Term match');
+    const pick = shuffle(TERMS.map((_, i) => i)).slice(0, 6);
+    tm = { pick, sel: null, done: 0, wrong: 0 };
+    body.innerHTML = '<p class="st-note">Pick a term, then the definition that matches it (or the other way round).</p>' +
+      `<div class="st-prog"><span class="st-mtp">0 of ${pick.length} matched</span><span class="st-sc">Wrong tries 0</span></div>` +
+      `<div class="st-mt-terms">${pick.map(i => `<button type="button" class="st-mtb" data-mi="${i}" aria-pressed="false">${esc(TERMS[i][0])}</button>`).join('')}</div>` +
+      `<ol class="st-mt-defs">${shuffle(pick.slice()).map(i => `<li><button type="button" class="st-mdb" data-mi="${i}" aria-pressed="false">${esc(TERMS[i][2])}</button></li>`).join('')}</ol><div class="st-mtend"></div>`;
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'match' || !tm) return;
+    if (e.target.closest('[data-mtag]')) { match(); const f = $('.st-mtb', body); if (f) f.focus(); return; }
+    const b = e.target.closest('[data-mi]'); if (!b || b.disabled) return;
+    const isTerm = b.classList.contains('st-mtb');
+    if (!tm.sel || tm.sel.classList.contains('st-mtb') === isTerm) {
+      $$('[data-mi]', body).forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-pressed', 'false'); });
+      b.classList.add('sel'); b.setAttribute('aria-pressed', 'true'); tm.sel = b; return;
+    }
+    const other = tm.sel; tm.sel = null;
+    [b, other].forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-pressed', 'false'); });
+    if (b.dataset.mi === other.dataset.mi) { tm.done++; [b, other].forEach(x => { x.classList.add('right'); x.disabled = true; }); }
+    else { tm.wrong++; [b, other].forEach(x => { x.classList.add('wrong'); setTimeout(() => x.classList.remove('wrong'), 700); }); }
+    $('.st-mtp', body).textContent = `${tm.done} of ${tm.pick.length} matched`;
+    $('.st-sc', body).textContent = 'Wrong tries ' + tm.wrong;
+    if (tm.done === tm.pick.length) {
+      $('.st-mtend', body).innerHTML = `<div class="st-done"><span class="stat">All ${tm.pick.length} matched with <b>${tm.wrong}</b> wrong ${tm.wrong === 1 ? 'try' : 'tries'}</span><div class="st-acts"><button type="button" class="btn" data-mtag>New round</button></div></div>`;
+      $('[data-mtag]', body).focus();
+    }
+  });
+
+  /* --- notes list for the saved panel --- */
+  function notesHtml() {
+    const ns = readJSON('notes', {});
+    const items = secs.flatMap(s => $$('.tip', s).filter(t => ns[t.id]).map(t => [s, t]));
+    return `<h3 class="st-h st-nh">Your notes <small>${plural(items.length, 'note')}</small></h3>` + (items.length ? '<div class="st-acts"><button type="button" class="btn ghost" data-nx>Export notes as Markdown</button></div>' : '') + (items.length
+      ? `<ul class="st-svl">${items.map(([s, t]) => { const h = $('h3', t); return `<li><div class="st-svh"><a href="#${t.id}" data-tip="${t.id}">${esc(h ? titleOf(h) : chap(s))}</a><span class="st-tlc">${esc(chap(s))}</span></div><p class="st-note st-ntext">${esc(ns[t.id])}</p></li>`; }).join('')}</ul>`
+      : '<p class="st-note">No notes yet. Click <b>✎ Note</b> next to a tip title, or press <kbd>n</kbd> while reading it.</p>');
+  }
+
+  /* --- chapter exam: every quiz, drill, bug and blank item of one chapter; 80% passes --- */
+  const sectionOf = id => secs.find(s => s.id === id);
+  function examKeys(sid) {
+    return [...(QZ[sid] || []).map((_, i) => `quiz:${sid}:${i}`), ...DR.filter(d => d.sec === sid).map(d => 'drill:' + d.id),
+      ...BG.filter(d => d.sec === sid).map(d => 'bug:' + d.id), ...BL.filter(d => d.sec === sid).map(d => 'blank:' + d.id)];
+  }
+  function exam(pick) {
+    if (pick) {
+      const s = sectionOf(pick), keys = shuffle(examKeys(pick)).slice(0, 10);
+      round(keys.map(itemOf), {
+        title: 'Exam: ' + chap(s), empty: 'This chapter has nothing to test yet.',
+        note: `${plural(keys.length, 'question')} from this chapter. Get 80% or more to pass and put a ✓ on its progress map tile.`,
+        end: r => {
+          const n = r.items.length, pass = r.score / n >= 0.8, ex = readJSON('exam', {});
+          if (pass && (!ex[pick] || r.score / n >= ex[pick].score / ex[pick].of)) { ex[pick] = { score: r.score, of: n, at: Date.now() }; writeJSON('exam', ex); }
+          return `<div class="st-done"><span class="stat">Score <b>${r.score} / ${n}</b></span> <span class="pill ${pass ? 'good' : 'bad'}">${pass ? 'Passed ✓' : 'Not yet: 80% needed'}</span><p class="st-note">${pass ? 'The ✓ now shows on this chapter in the progress map.' : 'Anything you got wrong is in My mistakes. Reread the chapter and try again.'}</p><div class="st-acts"><button type="button" class="btn" data-ra>Pick another chapter</button></div></div>`;
+        },
+        again: () => exam()
+      });
+      return;
+    }
+    open('exam', 'Chapter exam');
+    const ex = readJSON('exam', {}), cur = readJSON('recent', [])[0], curSec = cur && document.getElementById(cur) ? document.getElementById(cur).closest('.sec').id : secs[0].id;
+    body.innerHTML = `<p class="st-note">Every question this guide has for one chapter (quiz, predict the output, spot the bug, fill the blank), up to 10, in random order. Passed so far: <b>${Object.keys(ex).filter(id => sectionOf(id)).length} / ${secs.length}</b>.</p>` +
+      `<div class="st-acts"><label class="st-exl">Chapter <select class="field st-exs">${secs.map(s => `<option value="${s.id}"${s.id === curSec ? ' selected' : ''}>${esc(chap(s))}${ex[s.id] ? ' ✓' : ''} (${examKeys(s.id).length > 10 ? 10 : examKeys(s.id).length})</option>`).join('')}</select></label><button type="button" class="btn" data-exgo>Start exam</button></div>`;
+  }
+  body.addEventListener('click', e => { if (mode === 'exam' && e.target.closest('[data-exgo]')) exam($('.st-exs', body).value); });
+
+  /* --- daily challenge: the same item for everyone on a given day, with a streak --- */
+  const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function dailyItem() {
+    const all = [...secs.flatMap(s => (QZ[s.id] || []).map((_, i) => `quiz:${s.id}:${i}`)), ...DR.map(d => 'drill:' + d.id), ...BG.map(d => 'bug:' + d.id), ...BL.map(d => 'blank:' + d.id)];
+    const n = new Date(), day = Math.floor(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / 864e5);
+    return all.length ? itemOf(all[(day * 2654435761 >>> 0) % all.length]) : null;
+  }
+  function daily() {
+    const dl = readJSON('daily', { last: '', streak: 0 }), today = dayKey();
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const streakNow = dl.last === today || dl.last === dayKey(y) ? dl.streak : 0;
+    round([dailyItem()], {
+      title: 'Daily challenge', empty: 'Nothing to pick from yet.',
+      note: dl.last === today ? `Done for today (${dl.ok ? 'right' : 'wrong'}). Streak: ${plural(streakNow, 'day')}. You can try it again; the streak only counts the first go.` : `One item a day, the same for everyone. Streak: ${plural(streakNow, 'day')}.`,
+      onSettle: ok => {
+        const d = readJSON('daily', { last: '', streak: 0 }); if (d.last === today) return;
+        writeJSON('daily', { last: today, streak: (d.last === dayKey(y) ? d.streak : 0) + 1, ok }); paintDaily();
+      },
+      end: () => { const d = readJSON('daily', {}); return `<div class="st-done"><span class="stat">Streak <b>${plural(d.streak || 0, 'day')}</b></span><p class="st-note">A new item appears tomorrow. Answering, right or wrong, keeps the streak going.</p></div>`; },
+      again: daily
+    });
+  }
+  const dyBadge = $('.st-dy', row);
+  function paintDaily() { const d = readJSON('daily', {}); const done = d.last === dayKey(); dyBadge.hidden = done; dyBadge.textContent = '1'; }
+  paintDaily();
+
+  /* --- continue where you left off: remembers the last 5 tips read --- */
+  let rcT = 0;
+  addEventListener('scroll', () => {
+    clearTimeout(rcT);
+    rcT = setTimeout(() => {
+      if (!ov.hidden || scrollY < 200) return;
+      const line = innerHeight * 0.35;
+      const t = $$('main .tip').find(x => { if (x.offsetParent === null) return false; const r = x.getBoundingClientRect(); return r.top <= line && r.bottom > line; });
+      if (!t) return;
+      const rc = readJSON('recent', []); if (rc[0] === t.id) return;
+      writeJSON('recent', [t.id, ...rc.filter(x => x !== t.id)].slice(0, 5));
+    }, 600);
+  }, { passive: true });
+  const tipTitle = id => { const t = document.getElementById(id), h = t && $('h3', t); return h ? titleOf(h) : ''; };
+  function recent() {
+    open('recent', 'Recently read');
+    const rc = readJSON('recent', []).filter(id => document.getElementById(id));
+    body.innerHTML = rc.length ? `<p class="st-note">The last tips you stopped on, newest first.</p><ul class="st-svl">${rc.map(id => `<li><div class="st-svh"><a href="#${id}" data-tip="${id}">${esc(tipTitle(id))}</a><span class="st-tlc">${esc(chap(document.getElementById(id).closest('.sec')))}</span></div></li>`).join('')}</ul>`
+      : '<div class="st-done"><p>Nothing yet.</p><p class="st-note">Scroll through a chapter and the tips you stop on show up here.</p></div>';
+  }
+  {
+    const rc = readJSON('recent', []).filter(id => document.getElementById(id));
+    if (rc.length && !location.hash) {
+      row.insertAdjacentHTML('afterbegin', `<button type="button" class="pill st-cont" title="Go back to the last tip you read">↩ Continue: ${esc(tipTitle(rc[0]))}</button>`);
+      $('.st-cont', row).addEventListener('click', e => { e.stopPropagation(); const t = reveal(document.getElementById(rc[0])); t.classList.add('flash'); });
+    }
+  }
+
+  /* --- interview mode: explain a tip out loud, then compare with its Why --- */
+  let iv = null;
+  function interview() {
+    open('interview', 'Interview mode');
+    const learned = new Set(readJSON('learned', []));
+    const studied = secs.filter(s => $$('.tip', s).some(t => learned.has(t.id)));
+    const pool = (studied.length ? studied : secs).flatMap(s => $$('.tip', s).filter(t => $('h3', t) && ($('p.why', t) || $('.wy', t))));
+    iv = { items: shuffle(pool).slice(0, 8), i: 0, ok: 0, from: studied.length ? 'chapters you have studied' : 'the whole guide' };
+    paintIv();
+  }
+  function paintIv() {
+    const { items, i } = iv;
+    if (i >= items.length) { body.innerHTML = `<div class="st-done"><span class="stat">You knew <b>${iv.ok} / ${items.length}</b></span><p class="st-note">Explaining out loud is the fastest way to find what you only half know. Save the ones you missed with ☆ to read again.</p><div class="st-acts"><button type="button" class="btn" data-iva>New round</button></div></div>`; return; }
+    const t = items[i], s = t.closest('.sec'), w = ($('p.why', t) || $('.wy', t)).textContent.replace(/^\s*Why\s*/, '').replace(/\s+/g, ' ').trim();
+    body.innerHTML = (i === 0 ? `<p class="st-note">Questions from ${iv.from}. Answer out loud or in your head, as if in an interview, then reveal the guide's answer and mark yourself honestly.</p>` : '') +
+      `<div class="st-prog"><span>Question ${i + 1} of ${items.length}</span><span class="st-sc">Knew ${iv.ok}</span></div>` +
+      `<p class="st-ivq">Explain: <b>${esc(titleOf($('h3', t)))}</b>. What goes wrong if you ignore it?</p>` +
+      `<div class="st-acts"><button type="button" class="btn" data-ivr>Show the answer</button></div>` +
+      `<div class="st-iva" hidden><p class="qz-why">${esc(w)}</p><div class="st-acts"><span class="st-from">From <a href="#${t.id}" data-tip="${t.id}">${esc(chap(s))}</a></span><button type="button" class="btn" data-ivk="1">I knew it</button><button type="button" class="btn ghost" data-ivk="0">Not really</button><button type="button" class="btn ghost" data-ivs>☆ Save tip</button></div></div>`;
+    $('[data-ivr]', body).focus();
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'interview' || !iv) return;
+    if (e.target.closest('[data-iva]')) { interview(); return; }
+    if (e.target.closest('[data-ivr]')) { $('.st-iva', body).hidden = false; e.target.closest('[data-ivr]').disabled = true; $('[data-ivk="1"]', body).focus(); return; }
+    const sv = e.target.closest('[data-ivs]');
+    if (sv) { const sb = $('.tt-star', iv.items[iv.i]); if (sb && sb.getAttribute('aria-pressed') !== 'true') sb.click(); sv.textContent = '★ Saved'; sv.disabled = true; return; }
+    const k = e.target.closest('[data-ivk]'); if (!k) return;
+    if (k.dataset.ivk === '1') iv.ok++;
+    iv.i++; paintIv();
+  });
+
+  /* --- which is cheaper: two versions of the same job; pick the one that does less work --- */
+  const FX = window.FAST || [];
+  let fx = null;
+  function fast() {
+    open('fast', 'Which is cheaper?');
+    const done = readJSON('fast', {});
+    fx = { order: [...shuffle(FX.filter(d => !done[d.id])), ...shuffle(FX.filter(d => done[d.id]))], i: 0, score: 0 };
+    paintFast();
+  }
+  function paintFast() {
+    const done = readJSON('fast', {});
+    if (!FX.length) { body.innerHTML = '<div class="st-done"><p>No pairs loaded.</p></div>'; return; }
+    if (fx.i >= fx.order.length) { body.innerHTML = `<div class="st-done"><span class="stat">Score <b>${fx.score} / ${fx.order.length}</b></span><div class="st-acts"><button type="button" class="btn" data-fxa>Start again</button></div></div>`; return; }
+    const d = fx.order[fx.i], s = sectionOf(d.sec);
+    body.innerHTML = (fx.i === 0 ? `<p class="st-note">${Object.keys(done).filter(id => FX.some(x => x.id === id)).length} of ${FX.length} solved. Both versions give the same result. Pick the one that does less work (time, memory or round trips) when it runs often or on lots of data.</p>` : '') +
+      `<div class="st-prog"><span>Pair ${fx.i + 1} of ${fx.order.length}</span><span class="st-sc">Score ${fx.score}</span></div><p class="st-btask"><b>Job:</b> ${esc(d.title)}</p>` +
+      `<div class="st-fx">${['a', 'b'].map(k => `<div class="st-fxc" data-fxc="${k}"><span class="pill">${k.toUpperCase()}</span><div><pre class="st-code"><code>${hlBy(d.lang, d[k])}</code></pre></div><button type="button" class="btn ghost" data-fxp="${k}">${k.toUpperCase()} is cheaper</button></div>`).join('')}</div>` +
+      '<div class="st-bres" hidden></div>' +
+      `<div class="st-acts">${s ? `<span class="st-from">From <a href="#${s.id}" data-go="${s.id}">${esc(chap(s))}</a></span>` : ''}<button type="button" class="btn" data-fxn hidden>${fx.i + 1 < fx.order.length ? 'Next pair' : 'See score'}</button></div>`;
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'fast' || !fx) return;
+    if (e.target.closest('[data-fxa]')) { fast(); return; }
+    if (e.target.closest('[data-fxn]')) { fx.i++; paintFast(); const f = $('[data-fxp], [data-fxa]', body); if (f) f.focus(); return; }
+    const p = e.target.closest('[data-fxp]'); if (!p || p.disabled) return;
+    const d = fx.order[fx.i], ok = p.dataset.fxp === d.answer;
+    if (ok) { fx.score++; const done = readJSON('fast', {}); done[d.id] = 1; writeJSON('fast', done); }
+    $$('[data-fxp]', body).forEach(b => { b.disabled = true; });
+    $$('[data-fxc]', body).forEach(c => c.classList.add(c.dataset.fxc === d.answer ? 'right' : 'wrong'));
+    const r = $('.st-bres', body); r.hidden = false; r.className = 'st-bres qz-why ' + (ok ? 'ok' : 'no');
+    r.innerHTML = `<b>${ok ? 'Right' : 'Not quite'}</b> ${d.answer.toUpperCase()} is cheaper. ${esc(d.why)}`;
+    $('.st-sc', body).textContent = 'Score ' + fx.score;
+    const nx = $('[data-fxn]', body); nx.hidden = false; nx.focus();
+  });
+
+  /* --- export notes as Markdown (artifact pages cannot download files, so copy instead) --- */
+  function notesMd() {
+    const ns = readJSON('notes', {});
+    const parts = secs.map(s => [s, $$('.tip', s).filter(t => ns[t.id])]).filter(([, ts]) => ts.length)
+      .map(([s, ts]) => `## ${chap(s)}\n\n` + ts.map(t => `### ${tipTitle(t.id)}\n\n${ns[t.id]}\n`).join('\n'));
+    return parts.length ? `# .NET Field Guide notes\n\nExported ${dayKey()}.\n\n${parts.join('\n')}` : '';
+  }
+  body.addEventListener('click', async e => {
+    if (mode !== 'saved') return;
+    if (e.target.closest('[data-nx]')) {
+      const md = notesMd(); if (!md) return;
+      let w = $('.st-nxw', body);
+      if (!w) { e.target.closest('[data-nx]').insertAdjacentHTML('afterend', '<div class="st-nxw"><textarea class="field st-ta" rows="8" readonly aria-label="Your notes as Markdown"></textarea><div class="st-acts"><button type="button" class="btn" data-nxc>Copy</button><span class="st-note st-nxm" aria-live="polite"></span></div></div>'); w = $('.st-nxw', body); }
+      $('textarea', w).value = md; return;
+    }
+    if (e.target.closest('[data-nxc]')) {
+      const ta = $('.st-nxw textarea', body), m = $('.st-nxm', body);
+      try { await navigator.clipboard.writeText(ta.value); m.textContent = 'Copied. Paste it into OneNote, a wiki or a .md file.'; }
+      catch (err) { ta.select(); m.textContent = 'Selected. Press Ctrl+C to copy.'; }
+    }
+  });
+
+  /* --- code lab: edit the code until every check passes; checks are regexes, so they test the idea, not exact text --- */
+  const LB = window.LABS || [];
+  let lb = { track: 'fix', lang: 'all', cur: null, hint: 0 }, lbT = 0;
+  const LANG = { cs: 'C#', sql: 'SQL', vb: 'VB' };
+  const labRx = c => { try { return new RegExp(c.re, c.flags || ''); } catch (e) { return null; } };
+  const labRun = (d, src) => [...d.must.map(c => ({ c, ok: !!labRx(c) && labRx(c).test(src) })), ...(d.mustNot || []).map(c => ({ c, ok: !labRx(c) || !labRx(c).test(src) }))];
+  const TRACK = { fix: 'Fix it', speed: 'Make it faster' };
+  function lab() { open('lab', 'Code lab'); paintLabList(); }
+  function paintLabList() {
+    lb.cur = null;
+    const inTrack = LB.filter(d => d.track === lb.track), langs = [...new Set(inTrack.map(d => d.lang))];
+    if (lb.lang !== 'all' && !langs.includes(lb.lang)) lb.lang = 'all';
+    const done = readJSON('labs', {}), items = inTrack.filter(d => lb.lang === 'all' || d.lang === lb.lang);
+    body.innerHTML = `<p class="st-note">Edit the code, then press Check (or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>). The checks look for the idea, not exact text, so your own names and layout are fine. Your edits are kept in this browser. ${LB.filter(d => done[d.id]).length} of ${LB.length} solved.</p>` +
+      `<div class="st-acts" role="group" aria-label="Track">${Object.entries(TRACK).map(([k, t]) => `<button type="button" class="btn${lb.track === k ? '' : ' ghost'}" data-lbt="${k}" aria-pressed="${lb.track === k}">${t} (${LB.filter(d => d.track === k).length})</button>`).join('')}</div>` +
+      (langs.length > 1 ? `<div class="st-acts st-lblang" role="group" aria-label="Language">${['all', ...langs].map(l => `<button type="button" class="pill${lb.lang === l ? ' on' : ''}" data-lbl="${l}" aria-pressed="${lb.lang === l}">${l === 'all' ? 'All' : LANG[l] || l} (${l === 'all' ? inTrack.length : inTrack.filter(d => d.lang === l).length})</button>`).join('')}</div>` : '') +
+      (items.length ? `<ul class="st-svl">${items.map(d => { const s = sectionOf(d.sec); return `<li><div class="st-svh"><button type="button" class="st-lbo" data-lbo="${d.id}">${esc(d.title)}</button>${done[d.id] ? ' <span class="pill good">solved</span>' : ''}${s ? `<span class="st-tlc">${esc(chap(s))}</span>` : ''}</div></li>`; }).join('')}</ul>` : '<div class="st-done"><p>No labs loaded.</p></div>');
+  }
+  function paintLab(id) {
+    const d = LB.find(x => x.id === id); if (!d) return;
+    lb.cur = d; lb.hint = 0;
+    const draft = readJSON('labdraft', {})[d.id], s = sectionOf(d.sec);
+    body.innerHTML = `<div class="st-acts"><button type="button" class="btn ghost" data-lbback>← ${TRACK[d.track]} labs</button></div>` +
+      `<p class="st-btask"><b>${d.track === 'fix' ? 'Meant to' : 'Job'}:</b> ${esc(d.title)}</p><p class="st-note">${esc(d.task)}</p>` +
+      `<textarea class="field st-lbed" rows="${Math.min(20, d.code.split('\n').length + 2)}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Code to edit">${esc(draft ?? d.code)}</textarea>` +
+      `<div class="st-acts"><button type="button" class="btn" data-lbc>Check</button><button type="button" class="btn ghost" data-lbh${d.hints && d.hints.length ? '' : ' hidden'}>Hint</button><button type="button" class="btn ghost" data-lbr>Reset code</button><button type="button" class="btn ghost" data-lbs>Show answer</button>${s ? `<span class="st-from">From <a href="#${s.id}" data-go="${s.id}">${esc(chap(s))}</a></span>` : ''}</div>` +
+      '<div class="st-lbh"></div><div class="st-lbout" aria-live="polite"></div>';
+    $('.st-lbed', body).focus();
+  }
+  // line diff of the learner's code against the model answer; spacing is ignored
+  function labDiff(a, b) {
+    const A = a.replace(/\s+$/, '').split('\n').slice(0, 200), B = b.replace(/\s+$/, '').split('\n').slice(0, 200);
+    const k = s => s.trim().replace(/\s+/g, ' '), n = A.length, m = B.length;
+    const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = k(A[i]) === k(B[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = []; let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && k(A[i]) === k(B[j])) { out.push([' ', B[j]]); i++; j++; }
+      else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) out.push(['-', A[i++]]);
+      else out.push(['+', B[j++]]);
+    }
+    return out;
+  }
+  function labDiffHtml(d, src) {
+    if (!src || src === d.code) return '';
+    const rows = labDiff(src, d.solution), same = rows.every(r => r[0] === ' ');
+    return '<details class="st-lbdiff"><summary>Compare your code with the model answer</summary>' + (same
+      ? '<p class="st-note">Yours matches it line for line (spacing aside).</p>'
+      : `<p class="st-note">− lines are only in yours, + lines only in the model answer; spacing is ignored. A different answer can be just as right if every check passes.</p><pre class="st-code st-dfp" aria-label="Line differences"><code>${rows.map(([t, l]) => `<span class="${t === '+' ? 'da' : t === '-' ? 'dr' : 'ds'}">${t === ' ' ? ' ' : t === '-' ? '−' : '+'} ${esc(l) || ' '}</span>`).join('')}</code></pre>`) + '</details>';
+  }
+  const labAnswer = (d, head) => `<div class="st-bres qz-why ${head ? 'ok' : ''}">${head ? `<b>${esc(head)}</b> ` : ''}${esc(d.why)}</div><span class="st-bfix">One way to write it</span><div><pre class="st-code"><code>${hlBy(d.lang, d.solution)}</code></pre></div>`;
+  function labCheck() {
+    const d = lb.cur, src = $('.st-lbed', body).value, res = labRun(d, src), bad = res.filter(r => !r.ok), out = $('.st-lbout', body);
+    if (!bad.length) {
+      const done = readJSON('labs', {}); done[d.id] = 1; writeJSON('labs', done);
+      out.innerHTML = `<p class="st-lbsum ok">All ${res.length} checks pass.</p>` + labAnswer(d, d.track === 'fix' ? 'Fixed.' : 'Faster.') + labDiffHtml(d, src) +
+        `<div class="st-acts">${(() => { const nx = LB.filter(x => x.track === d.track && !readJSON('labs', {})[x.id])[0]; return nx ? `<button type="button" class="btn" data-lbo="${nx.id}">Next lab</button>` : '<button type="button" class="btn" data-lbback>Back to the list</button>'; })()}</div>`;
+      const f = $('[data-lbo], [data-lbback]', out); if (f) f.focus();
+      return;
+    }
+    out.innerHTML = `<p class="st-lbsum">${res.length - bad.length} of ${res.length} checks pass. Still to do:</p><ul class="st-lbres">${bad.map(r => `<li>${esc(r.c.msg)}</li>`).join('')}</ul>`;
+  }
+  body.addEventListener('click', e => {
+    if (mode !== 'lab') return;
+    const t = e.target.closest('[data-lbt]'); if (t) { lb.track = t.dataset.lbt; paintLabList(); $(`[data-lbt="${lb.track}"]`, body).focus(); return; }
+    const lg = e.target.closest('[data-lbl]'); if (lg) { lb.lang = lg.dataset.lbl; paintLabList(); $(`[data-lbl="${lb.lang}"]`, body).focus(); return; }
+    const o = e.target.closest('[data-lbo]'); if (o) { paintLab(o.dataset.lbo); return; }
+    if (e.target.closest('[data-lbback]')) { const id = lb.cur && lb.cur.id; paintLabList(); const b = id && $(`[data-lbo="${id}"]`, body); if (b) b.focus(); return; }
+    if (!lb.cur) return;
+    const d = lb.cur, ed = $('.st-lbed', body);
+    if (e.target.closest('[data-lbc]')) { labCheck(); return; }
+    const h = e.target.closest('[data-lbh]');
+    if (h) { $('.st-lbh', body).insertAdjacentHTML('beforeend', `<p class="st-note">Hint ${lb.hint + 1}: ${esc(d.hints[lb.hint])}</p>`); lb.hint++; if (lb.hint >= d.hints.length) h.disabled = true; ed.focus(); return; }
+    if (e.target.closest('[data-lbr]')) { ed.value = d.code; const dr = readJSON('labdraft', {}); delete dr[d.id]; writeJSON('labdraft', dr); $('.st-lbout', body).innerHTML = ''; ed.focus(); return; }
+    if (e.target.closest('[data-lbs]')) { $('.st-lbout', body).innerHTML = labAnswer(d, '') + labDiffHtml(d, ed.value); return; }
+  });
+  body.addEventListener('input', e => {
+    if (mode !== 'lab' || !lb.cur || !e.target.classList.contains('st-lbed')) return;
+    clearTimeout(lbT); const id = lb.cur.id, v = e.target.value;
+    lbT = setTimeout(() => { const dr = readJSON('labdraft', {}); if (v === LB.find(x => x.id === id).code) delete dr[id]; else dr[id] = v; writeJSON('labdraft', dr); }, 400);
+  });
+  body.addEventListener('keydown', e => {
+    if (mode !== 'lab' || !e.target.classList || !e.target.classList.contains('st-lbed')) return;
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); labCheck(); return; }
+    // Tab indents inside the editor; Shift+Tab still moves focus out
+    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); e.target.setRangeText('    ', e.target.selectionStart, e.target.selectionEnd, 'end'); e.target.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+
   /* --- what's new: badge chapters added since this browser last saw the guide --- */
   // one-off: browsers that used the guide before this feature get the latest round marked new
   const LATEST = ['validation', 'messaging', 'jobs', 'analyzers'];
@@ -3922,11 +6212,11 @@ function seg(root, attr, onPick) {
   }
 })();
 
-/* ---------- keyboard: j / k between tips, l marks the current tip learned ---------- */
+/* ---------- keyboard: j / k between tips, l marks the current tip learned, s saves it, n opens its note ---------- */
 (() => {
   const topOffset = () => { const n = $('.toc'); if (!n) return 12; const r = n.getBoundingClientRect(); return r.top <= 1 && r.height < innerHeight / 3 ? r.bottom + 12 : 12; };
   document.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !['j', 'k', 'l'].includes(e.key)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !['j', 'k', 'l', 's', 'n'].includes(e.key)) return;
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     if ($$('.overlay').some(o => !o.hidden)) return;
     const vis = $$('main .tip').filter(t => t.offsetParent !== null);
@@ -3935,8 +6225,14 @@ function seg(root, attr, onPick) {
     // current tip: the last one whose top has reached the reading line
     let cur = -1;
     vis.forEach((t, i) => { if (t.getBoundingClientRect().top <= off + 8) cur = i; });
-    if (e.key === 'l') {
-      const t = vis[Math.max(cur, 0)], b = $('.tt-learn', t);
+    if (e.key === 'n') {
+      e.preventDefault();
+      const t = vis[Math.max(cur, 0)], b = $('.tt-note', t), ta = $('.tip-note textarea', t);
+      if (ta) ta.focus(); else if (b) b.click();
+      return;
+    }
+    if (e.key === 'l' || e.key === 's') {
+      const t = vis[Math.max(cur, 0)], b = $(e.key === 'l' ? '.tt-learn' : '.tt-star', t);
       if (b) { b.click(); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); }
       return;
     }
